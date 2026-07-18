@@ -23,7 +23,7 @@ def test_defaults_use_verified_model_slugs(tmp_path: Path) -> None:
     settings = make_settings(tmp_path)
 
     assert settings.openrouter.embedding_model == "qwen/qwen3-embedding-8b"
-    assert settings.openrouter.rerank_model == "cohere/rerank-4-fast"
+    assert settings.openrouter.rerank_model == "nvidia/llama-nemotron-rerank-vl-1b-v2:free"
     assert settings.qdrant.url == "http://localhost:6333"
 
 

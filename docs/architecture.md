@@ -74,8 +74,9 @@ Failures are recorded per document, never fatal to the run.
 - **Contextual retrieval is optional per config** — it multiplies ingestion LLM
   calls by chunk count; `deepseek-v4-flash`'s automatic prompt caching makes the
   repeated-document pattern cheap (~$0.02/M cached input).
-- **Reranker strategy switch** (`RAG_RETRIEVAL__RERANKER=cohere|llm`): the Cohere
-  endpoint is faster and better; the LLM listwise adapter shows the pattern and
-  works with zero extra models.
+- **Reranker strategy switch** (`RAG_RETRIEVAL__RERANKER=rerank_api|llm`): the
+  dedicated rerank endpoint (default `nvidia/llama-nemotron-rerank-vl-1b-v2:free`)
+  is faster and free; the LLM listwise adapter shows the pattern and works with
+  zero extra models.
 - **Graceful degradation**: router failure → plain lookup; rerank failure →
   first-stage order; one bad document → recorded, run continues.

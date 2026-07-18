@@ -16,7 +16,7 @@ class OpenRouterSettings(BaseModel):
     embedding_dimensions: int = 4096
     answer_model: str = "google/gemini-3-flash-preview"
     fast_model: str = "deepseek/deepseek-v4-flash"
-    rerank_model: str = "cohere/rerank-4-fast"
+    rerank_model: str = "nvidia/llama-nemotron-rerank-vl-1b-v2:free"
     timeout_seconds: float = 120.0
 
 
@@ -33,7 +33,7 @@ class ChunkingSettings(BaseModel):
 
 
 class RetrievalSettings(BaseModel):
-    reranker: Literal["cohere", "llm"] = "cohere"
+    reranker: Literal["rerank_api", "llm"] = "rerank_api"
     first_stage_k: int = 40
     rerank_candidates: int = 24
 

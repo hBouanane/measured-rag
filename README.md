@@ -14,7 +14,7 @@ corpus is just one adapter among many.
 | Embeddings | `qwen/qwen3-embedding-8b` via OpenRouter (`$0.01`/M tokens) |
 | Answers | `google/gemini-3-flash-preview` via OpenRouter |
 | Enrichment/routing | `deepseek/deepseek-v4-flash` (auto prompt caching) |
-| Reranking | `cohere/rerank-4-fast` via OpenRouter `/rerank` (or LLM listwise, config switch) |
+| Reranking | `nvidia/llama-nemotron-rerank-vl-1b-v2:free` via OpenRouter `/rerank` (free; or LLM listwise, config switch) |
 | API | FastAPI, fully async |
 | Parents store | SQLite |
 

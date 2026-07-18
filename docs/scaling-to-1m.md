@@ -18,7 +18,12 @@ taking it there. Prices and formulas verified against live APIs/docs, July 2026.
 | Embedding 1.5B tokens | qwen3-embedding-8b $0.01/M | **~$15** |
 | Context blurbs, 6M chunks × ~2k cached doc tokens | deepseek-v4-flash, $0.02/M cached reads | **~$250–400** |
 | Re-embedding migration (model swap) | same as initial | ~$15 again — cheap; the *re-indexing time* is the real cost |
-| Queries | rerank $0.002 + answer ~$0.003 | ~$0.005/query |
+| Queries | rerank $0 (free tier) + answer ~$0.003 | ~$0.003/query |
+
+`:free` OpenRouter models are rate-limited (20 req/min, 50-1000 req/day depending
+on account credit) — fine for dev, but swap `RAG_OPENROUTER__RERANK_MODEL` to a
+paid reranker (e.g. `cohere/rerank-4-fast`, $0.002/query) before running query
+volume that would hit those caps.
 
 Contextual retrieval dominates ingestion cost. Levers: contextualize only
 high-value sections (1A, 7), or use the free-tier nemotron models for blurbs.
