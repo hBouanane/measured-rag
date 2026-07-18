@@ -20,7 +20,7 @@ class FilingRef:
 def select_filings(
     submissions: dict[str, Any], forms: set[str], since_year: int
 ) -> list[FilingRef]:
-    recent = submissions["recent"]
+    recent = submissions["filings"]["recent"]
     rows = zip(
         recent["form"],
         recent["accessionNumber"],

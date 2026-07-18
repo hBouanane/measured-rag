@@ -1,6 +1,6 @@
 """Download SEC filings and write ingestion-ready JSONL, one file per ticker.
 
-    set EDGAR_USER_AGENT=Your Name you@example.com
+    set EDGAR_USER_AGENT=Your Name you@example.com   # or put it in .env
     uv run python scripts/download_edgar.py --tickers NVDA,AMD --since 2023 --out data/edgar
 """
 
@@ -10,6 +10,8 @@ import json
 import os
 from pathlib import Path
 from typing import Any
+
+from dotenv import load_dotenv
 
 from rag.adapters.edgar.client import EdgarClient
 from rag.adapters.edgar.filings import FilingRef, select_filings
@@ -65,6 +67,7 @@ def _rows(
 
 
 def main() -> None:
+    load_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tickers", default=DEFAULT_TICKERS)
     parser.add_argument("--forms", default="10-K,10-Q")

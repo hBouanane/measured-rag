@@ -61,11 +61,15 @@ class CorpusSettings(BaseModel):
 
 
 class Settings(BaseSettings):
+    """RAG_-prefixed settings. ``.env`` also carries unrelated keys read directly by
+    scripts (e.g. EDGAR_USER_AGENT) — extra="ignore" keeps those from breaking this model."""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         env_prefix="RAG_",
         env_nested_delimiter="__",
+        extra="ignore",
     )
 
     openrouter: OpenRouterSettings = OpenRouterSettings()

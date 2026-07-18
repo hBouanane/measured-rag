@@ -41,6 +41,22 @@ def test_env_overrides_nested_settings(
     assert settings.openrouter.api_key == "secret"
 
 
+def test_unrelated_env_file_keys_do_not_break_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """.env is shared with scripts that read their own keys directly (EDGAR_USER_AGENT)."""
+    env_path = tmp_path / ".env"
+    env_path.write_text(
+        "RAG_OPENROUTER__API_KEY=secret\nEDGAR_USER_AGENT=Test User test@example.com\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    settings = Settings(document_store_path=tmp_path / "parents.sqlite3")
+
+    assert settings.openrouter.api_key == "secret"
+
+
 async def test_container_wires_the_default_stack(tmp_path: Path) -> None:
     container = build_container(make_settings(tmp_path))
 
