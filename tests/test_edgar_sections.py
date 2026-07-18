@@ -1,0 +1,58 @@
+from rag.adapters.edgar.sections import split_sections
+
+FILING = """
+UNITED STATES SECURITIES AND EXCHANGE COMMISSION
+FORM 10-K
+
+TABLE OF CONTENTS
+Item 1. Business
+Item 1A. Risk Factors
+Item 7. Management's Discussion and Analysis
+Item 8. Financial Statements
+
+Item 1. Business
+We design graphics processors and full-stack computing platforms.
+Our products serve data center, gaming, and automotive markets.
+""" + "More business narrative. " * 30 + """
+
+Item 1A. Risk Factors
+Demand may fluctuate significantly due to macroeconomic conditions.
+""" + "More risk narrative. " * 30 + """
+
+Item 7. Management's Discussion and Analysis
+Revenue increased 61% year over year driven by data center growth.
+""" + "More MD&A narrative. " * 30
+
+
+def test_toc_entries_are_not_treated_as_sections() -> None:
+    sections = split_sections(FILING)
+
+    business = next(s for s in sections if s.item == "1")
+    assert "graphics processors" in business.text
+
+
+def test_sections_come_back_in_document_order_with_items() -> None:
+    sections = split_sections(FILING)
+
+    assert [s.item for s in sections] == ["1", "1A", "7"]
+
+
+def test_section_text_stops_at_the_next_heading() -> None:
+    sections = split_sections(FILING)
+
+    business = next(s for s in sections if s.item == "1")
+    assert "Demand may fluctuate" not in business.text
+
+
+def test_tiny_fragments_are_dropped() -> None:
+    text = "Item 1. Business\nShort.\n\nItem 2. Properties\n" + "Real content here. " * 30
+
+    sections = split_sections(text)
+
+    assert [s.item for s in sections] == ["2"]
+
+
+def test_titles_are_captured() -> None:
+    sections = split_sections(FILING)
+
+    assert sections[1].title == "Risk Factors"
