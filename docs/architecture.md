@@ -72,8 +72,10 @@ Failures are recorded per document, never fatal to the run.
 - **Sparse encoding is client-side TF, server-side IDF** (`modifier=idf`): ~40
   transparent lines instead of an onnx dependency, and BM25-equivalent scoring.
 - **Contextual retrieval is optional per config** — it multiplies ingestion LLM
-  calls by chunk count; `deepseek-v4-flash`'s automatic prompt caching makes the
-  repeated-document pattern cheap (~$0.02/M cached input).
+  calls by chunk count. Dev default is `tencent/hy3:free`, reasoning enabled;
+  at bulk-ingestion scale swap to `deepseek/deepseek-v4-flash`, whose automatic
+  prompt caching makes the repeated-document pattern cheap (~$0.02/M cached
+  input) — see [scaling to 1M](scaling-to-1m.md).
 - **Reranker strategy switch** (`RAG_RETRIEVAL__RERANKER=rerank_api|llm`): the
   dedicated rerank endpoint (default `nvidia/llama-nemotron-rerank-vl-1b-v2:free`)
   is faster and free; the LLM listwise adapter shows the pattern and works with

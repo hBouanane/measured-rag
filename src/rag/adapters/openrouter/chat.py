@@ -16,11 +16,13 @@ class OpenRouterChat(ChatModel):
         self,
         client: httpx.AsyncClient,
         model: str,
+        enable_reasoning: bool = False,
         attempts: int = 3,
         retry_base_delay: float = 1.0,
     ) -> None:
         self._client = client
         self._model = model
+        self._enable_reasoning = enable_reasoning
         self._attempts = attempts
         self._retry_base_delay = retry_base_delay
 
@@ -44,11 +46,14 @@ class OpenRouterChat(ChatModel):
             raise GenerationError(f"model returned invalid JSON: {content[:200]}") from error
 
     def _payload(self, messages: list[ChatMessage], max_tokens: int) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "model": self._model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "max_tokens": max_tokens,
         }
+        if self._enable_reasoning:
+            payload["reasoning"] = {"enabled": True}
+        return payload
 
     async def _content(self, payload: dict[str, Any]) -> str:
         try:

@@ -94,6 +94,36 @@ async def test_chat_complete_json_sends_schema_and_parses() -> None:
 
 
 @respx.mock
+async def test_chat_reasoning_flag_is_omitted_by_default() -> None:
+    route = respx.post(f"{BASE}/chat/completions").mock(
+        return_value=httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+    )
+
+    await OpenRouterChat(client(), model="m").complete([ChatMessage(role="user", content="hi")])
+
+    import json
+
+    body = json.loads(route.calls[0].request.content)
+    assert "reasoning" not in body
+
+
+@respx.mock
+async def test_chat_reasoning_flag_is_sent_when_enabled() -> None:
+    route = respx.post(f"{BASE}/chat/completions").mock(
+        return_value=httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+    )
+
+    await OpenRouterChat(client(), model="m", enable_reasoning=True).complete(
+        [ChatMessage(role="user", content="hi")]
+    )
+
+    import json
+
+    body = json.loads(route.calls[0].request.content)
+    assert body["reasoning"] == {"enabled": True}
+
+
+@respx.mock
 async def test_chat_malformed_json_raises_generation_error() -> None:
     respx.post(f"{BASE}/chat/completions").mock(
         return_value=httpx.Response(

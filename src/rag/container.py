@@ -51,8 +51,16 @@ def build_container(settings: Settings) -> Container:
         model=settings.openrouter.embedding_model,
         dimensions=settings.openrouter.embedding_dimensions,
     )
-    answer_chat = OpenRouterChat(http_client, model=settings.openrouter.answer_model)
-    fast_chat = OpenRouterChat(http_client, model=settings.openrouter.fast_model)
+    answer_chat = OpenRouterChat(
+        http_client,
+        model=settings.openrouter.answer_model,
+        enable_reasoning=settings.openrouter.enable_reasoning,
+    )
+    fast_chat = OpenRouterChat(
+        http_client,
+        model=settings.openrouter.fast_model,
+        enable_reasoning=settings.openrouter.enable_reasoning,
+    )
     vector_store = QdrantVectorStore(
         qdrant_client,
         collection=settings.qdrant.collection,

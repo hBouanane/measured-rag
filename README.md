@@ -11,12 +11,18 @@ corpus is just one adapter among many.
 | Concern | Choice |
 |---|---|
 | Vector store | Qdrant v1.18 (Docker), dense + sparse, server-side RRF fusion |
-| Embeddings | `qwen/qwen3-embedding-8b` via OpenRouter (`$0.01`/M tokens) |
-| Answers | `google/gemini-3-flash-preview` via OpenRouter |
-| Enrichment/routing | `deepseek/deepseek-v4-flash` (auto prompt caching) |
+| Embeddings | `nvidia/llama-nemotron-embed-vl-1b-v2:free` via OpenRouter (2048-dim, free tier) |
+| Answers | `tencent/hy3:free` via OpenRouter, reasoning enabled |
+| Enrichment/routing | `tencent/hy3:free` (same model, reasoning enabled) |
 | Reranking | `nvidia/llama-nemotron-rerank-vl-1b-v2:free` via OpenRouter `/rerank` (free; or LLM listwise, config switch) |
 | API | FastAPI, fully async |
 | Parents store | SQLite |
+
+All defaults are free-tier OpenRouter models — zero cost to run this end to end,
+but rate-limited (20 req/min, 50–1000 req/day). Swap to paid models
+(`qwen/qwen3-embedding-8b`, `deepseek/deepseek-v4-flash`, ...) via `.env` before
+bulk ingestion or production query volume — see
+[scaling to 1M documents](docs/scaling-to-1m.md).
 
 One API key (OpenRouter) covers embeddings, generation, and reranking.
 

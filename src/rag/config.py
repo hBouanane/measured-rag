@@ -12,10 +12,11 @@ from rag.adapters.qdrant.store import IndexKind
 class OpenRouterSettings(BaseModel):
     api_key: str = ""
     base_url: str = "https://openrouter.ai/api/v1"
-    embedding_model: str = "qwen/qwen3-embedding-8b"
-    embedding_dimensions: int = 4096
-    answer_model: str = "google/gemini-3-flash-preview"
-    fast_model: str = "deepseek/deepseek-v4-flash"
+    embedding_model: str = "nvidia/llama-nemotron-embed-vl-1b-v2:free"
+    embedding_dimensions: int = 2048
+    answer_model: str = "tencent/hy3:free"
+    fast_model: str = "tencent/hy3:free"
+    enable_reasoning: bool = True
     rerank_model: str = "nvidia/llama-nemotron-rerank-vl-1b-v2:free"
     timeout_seconds: float = 120.0
 
