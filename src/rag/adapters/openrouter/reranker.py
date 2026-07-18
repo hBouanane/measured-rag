@@ -8,6 +8,7 @@ from rag.domain.models import ScoredChunk
 from rag.ports.reranking import Reranker
 
 from .http import post_json
+from .rate_limit import RateLimiter
 
 logger = logging.getLogger(__name__)
 
@@ -20,12 +21,14 @@ class OpenRouterReranker(Reranker):
         max_candidate_chars: int = 1500,
         attempts: int = 3,
         retry_base_delay: float = 1.0,
+        rate_limiter: RateLimiter | None = None,
     ) -> None:
         self._client = client
         self._model = model
         self._max_candidate_chars = max_candidate_chars
         self._attempts = attempts
         self._retry_base_delay = retry_base_delay
+        self._rate_limiter = rate_limiter
 
     async def rerank(
         self, query: str, candidates: list[ScoredChunk], top_k: int
@@ -45,6 +48,7 @@ class OpenRouterReranker(Reranker):
                 payload,
                 attempts=self._attempts,
                 retry_base_delay=self._retry_base_delay,
+                rate_limiter=self._rate_limiter,
             )
             results = data["results"]
         except (httpx.HTTPError, KeyError, TypeError) as error:

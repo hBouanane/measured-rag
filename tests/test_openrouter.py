@@ -4,6 +4,7 @@ import respx
 
 from rag.adapters.openrouter.chat import OpenRouterChat
 from rag.adapters.openrouter.embedder import OpenRouterEmbedder
+from rag.adapters.openrouter.rate_limit import RateLimiter
 from rag.adapters.openrouter.reranker import OpenRouterReranker
 from rag.domain.errors import EmbeddingError, GenerationError
 from rag.ports.chat import ChatMessage
@@ -156,6 +157,53 @@ async def test_reranker_maps_results_to_candidates() -> None:
 
     assert [s.chunk.id for s in result] == ["c", "a"]
     assert result[0].score == 0.99
+
+
+class SpyRateLimiter(RateLimiter):
+    def __init__(self) -> None:
+        super().__init__(requests_per_minute=1_000_000)
+        self.entries = 0
+
+    async def __aenter__(self) -> None:
+        self.entries += 1
+        await super().__aenter__()
+
+
+@respx.mock
+async def test_embedder_paces_calls_through_a_shared_rate_limiter() -> None:
+    respx.post(f"{BASE}/embeddings").mock(
+        return_value=httpx.Response(200, json=embedding_payload([[1.0]]))
+    )
+    limiter = SpyRateLimiter()
+    embedder = OpenRouterEmbedder(client(), model="m", dimensions=1, rate_limiter=limiter)
+
+    await embedder.embed_query("q")
+
+    assert limiter.entries == 1
+
+
+@respx.mock
+async def test_chat_paces_calls_through_a_shared_rate_limiter() -> None:
+    respx.post(f"{BASE}/chat/completions").mock(
+        return_value=httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+    )
+    limiter = SpyRateLimiter()
+    chat = OpenRouterChat(client(), model="m", rate_limiter=limiter)
+
+    await chat.complete([ChatMessage(role="user", content="hi")])
+
+    assert limiter.entries == 1
+
+
+@respx.mock
+async def test_reranker_paces_calls_through_a_shared_rate_limiter() -> None:
+    respx.post(f"{BASE}/rerank").mock(return_value=httpx.Response(200, json={"results": []}))
+    limiter = SpyRateLimiter()
+    reranker = OpenRouterReranker(client(), model="m", rate_limiter=limiter)
+
+    await reranker.rerank("q", [scored("a", 0.9)], top_k=1)
+
+    assert limiter.entries == 1
 
 
 @respx.mock

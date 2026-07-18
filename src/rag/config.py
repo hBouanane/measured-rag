@@ -19,6 +19,10 @@ class OpenRouterSettings(BaseModel):
     enable_reasoning: bool = True
     rerank_model: str = "nvidia/llama-nemotron-rerank-vl-1b-v2:free"
     timeout_seconds: float = 120.0
+    requests_per_minute: float | None = 15.0
+    """Paces every embed/chat/rerank call through one shared limiter — the account-wide
+    :free cap is 20 req/min, so this stays under it with margin. Set null to disable
+    (e.g. once you've swapped to paid models)."""
 
 
 class QdrantSettings(BaseModel):

@@ -9,6 +9,7 @@ from rag.adapters.chunking.parent_child import ParentChildChunker
 from rag.adapters.chunking.recursive import RecursiveChunker
 from rag.adapters.openrouter.chat import OpenRouterChat
 from rag.adapters.openrouter.embedder import OpenRouterEmbedder
+from rag.adapters.openrouter.rate_limit import RateLimiter
 from rag.adapters.openrouter.reranker import OpenRouterReranker
 from rag.adapters.qdrant.store import QdrantVectorStore
 from rag.adapters.reranking.llm_reranker import LlmReranker
@@ -45,21 +46,29 @@ def build_container(settings: Settings) -> Container:
         timeout=settings.openrouter.timeout_seconds,
     )
     qdrant_client = AsyncQdrantClient(url=settings.qdrant.url)
+    rate_limiter = (
+        RateLimiter(settings.openrouter.requests_per_minute)
+        if settings.openrouter.requests_per_minute
+        else None
+    )
 
     embedder = OpenRouterEmbedder(
         http_client,
         model=settings.openrouter.embedding_model,
         dimensions=settings.openrouter.embedding_dimensions,
+        rate_limiter=rate_limiter,
     )
     answer_chat = OpenRouterChat(
         http_client,
         model=settings.openrouter.answer_model,
         enable_reasoning=settings.openrouter.enable_reasoning,
+        rate_limiter=rate_limiter,
     )
     fast_chat = OpenRouterChat(
         http_client,
         model=settings.openrouter.fast_model,
         enable_reasoning=settings.openrouter.enable_reasoning,
+        rate_limiter=rate_limiter,
     )
     vector_store = QdrantVectorStore(
         qdrant_client,
@@ -69,7 +78,7 @@ def build_container(settings: Settings) -> Container:
     )
     document_store = SqliteDocumentStore(settings.document_store_path)
     chunker = _build_chunker(settings)
-    reranker = _build_reranker(settings, http_client, fast_chat)
+    reranker = _build_reranker(settings, http_client, fast_chat, rate_limiter)
 
     router = QueryRouter(
         fast_chat,
@@ -119,8 +128,13 @@ def _build_chunker(settings: Settings) -> ChunkingStrategy:
 
 
 def _build_reranker(
-    settings: Settings, http_client: httpx.AsyncClient, fast_chat: OpenRouterChat
+    settings: Settings,
+    http_client: httpx.AsyncClient,
+    fast_chat: OpenRouterChat,
+    rate_limiter: RateLimiter | None,
 ) -> Reranker:
     if settings.retrieval.reranker == "llm":
         return LlmReranker(fast_chat)
-    return OpenRouterReranker(http_client, model=settings.openrouter.rerank_model)
+    return OpenRouterReranker(
+        http_client, model=settings.openrouter.rerank_model, rate_limiter=rate_limiter
+    )

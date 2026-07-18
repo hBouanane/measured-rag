@@ -9,6 +9,7 @@ from rag.domain.errors import GenerationError
 from rag.ports.chat import ChatMessage, ChatModel
 
 from .http import post_json
+from .rate_limit import RateLimiter
 
 
 class OpenRouterChat(ChatModel):
@@ -19,12 +20,14 @@ class OpenRouterChat(ChatModel):
         enable_reasoning: bool = False,
         attempts: int = 3,
         retry_base_delay: float = 1.0,
+        rate_limiter: RateLimiter | None = None,
     ) -> None:
         self._client = client
         self._model = model
         self._enable_reasoning = enable_reasoning
         self._attempts = attempts
         self._retry_base_delay = retry_base_delay
+        self._rate_limiter = rate_limiter
 
     async def complete(self, messages: list[ChatMessage], max_tokens: int = 1024) -> str:
         payload = self._payload(messages, max_tokens)
@@ -63,6 +66,7 @@ class OpenRouterChat(ChatModel):
                 payload,
                 attempts=self._attempts,
                 retry_base_delay=self._retry_base_delay,
+                rate_limiter=self._rate_limiter,
             )
             return str(data["choices"][0]["message"]["content"])
         except (httpx.HTTPError, KeyError, IndexError, TypeError) as error:

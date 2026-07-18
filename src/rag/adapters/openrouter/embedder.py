@@ -10,6 +10,7 @@ from rag.domain.errors import EmbeddingError
 from rag.ports.embeddings import EmbeddingProvider
 
 from .http import post_json
+from .rate_limit import RateLimiter
 
 
 class OpenRouterEmbedder(EmbeddingProvider):
@@ -21,6 +22,7 @@ class OpenRouterEmbedder(EmbeddingProvider):
         batch_size: int = 64,
         attempts: int = 3,
         retry_base_delay: float = 1.0,
+        rate_limiter: RateLimiter | None = None,
     ) -> None:
         self._client = client
         self._model = model
@@ -28,6 +30,7 @@ class OpenRouterEmbedder(EmbeddingProvider):
         self._batch_size = batch_size
         self._attempts = attempts
         self._retry_base_delay = retry_base_delay
+        self._rate_limiter = rate_limiter
 
     @property
     def dimensions(self) -> int:
@@ -51,6 +54,7 @@ class OpenRouterEmbedder(EmbeddingProvider):
                 {"model": self._model, "input": batch},
                 attempts=self._attempts,
                 retry_base_delay=self._retry_base_delay,
+                rate_limiter=self._rate_limiter,
             )
             rows = sorted(payload["data"], key=itemgetter("index"))
             return [cast(list[float], row["embedding"]) for row in rows]
