@@ -1,0 +1,61 @@
+from pathlib import Path
+
+import pytest
+
+from rag.adapters.chunking.parent_child import ParentChildChunker
+from rag.adapters.chunking.recursive import RecursiveChunker
+from rag.adapters.openrouter.reranker import OpenRouterReranker
+from rag.adapters.reranking.llm_reranker import LlmReranker
+from rag.adapters.sources.jsonl import JsonlDirectorySource
+from rag.config import Settings
+from rag.container import build_container
+
+
+def make_settings(tmp_path: Path, **overrides: object) -> Settings:
+    return Settings(
+        _env_file=None,
+        document_store_path=tmp_path / "parents.sqlite3",
+        **overrides,  # type: ignore[arg-type]
+    )
+
+
+def test_defaults_use_verified_model_slugs(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+
+    assert settings.openrouter.embedding_model == "qwen/qwen3-embedding-8b"
+    assert settings.openrouter.rerank_model == "cohere/rerank-4-fast"
+    assert settings.qdrant.url == "http://localhost:6333"
+
+
+def test_env_overrides_nested_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_QDRANT__URL", "http://qdrant:6333")
+    monkeypatch.setenv("RAG_OPENROUTER__API_KEY", "secret")
+
+    settings = make_settings(tmp_path)
+
+    assert settings.qdrant.url == "http://qdrant:6333"
+    assert settings.openrouter.api_key == "secret"
+
+
+async def test_container_wires_the_default_stack(tmp_path: Path) -> None:
+    container = build_container(make_settings(tmp_path))
+
+    services = container.services
+    assert isinstance(services.source_factory(tmp_path), JsonlDirectorySource)
+    assert isinstance(container.reranker, OpenRouterReranker)
+    assert isinstance(container.chunker, ParentChildChunker)
+    await container.aclose()
+
+
+async def test_strategy_switches_are_config_driven(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    settings.retrieval.reranker = "llm"
+    settings.chunking.strategy = "recursive"
+
+    container = build_container(settings)
+
+    assert isinstance(container.reranker, LlmReranker)
+    assert isinstance(container.chunker, RecursiveChunker)
+    await container.aclose()

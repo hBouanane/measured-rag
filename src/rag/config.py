@@ -1,0 +1,76 @@
+"""All tunables in one place, overridable via environment (RAG_SECTION__FIELD) or .env."""
+
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from rag.adapters.qdrant.store import IndexKind
+
+
+class OpenRouterSettings(BaseModel):
+    api_key: str = ""
+    base_url: str = "https://openrouter.ai/api/v1"
+    embedding_model: str = "qwen/qwen3-embedding-8b"
+    embedding_dimensions: int = 4096
+    answer_model: str = "google/gemini-3-flash-preview"
+    fast_model: str = "deepseek/deepseek-v4-flash"
+    rerank_model: str = "cohere/rerank-4-fast"
+    timeout_seconds: float = 120.0
+
+
+class QdrantSettings(BaseModel):
+    url: str = "http://localhost:6333"
+    collection: str = "filings"
+
+
+class ChunkingSettings(BaseModel):
+    strategy: Literal["recursive", "parent_child"] = "parent_child"
+    max_chars: int = 1200
+    parent_chars: int = 3000
+    child_chars: int = 500
+
+
+class RetrievalSettings(BaseModel):
+    reranker: Literal["cohere", "llm"] = "cohere"
+    first_stage_k: int = 40
+    rerank_candidates: int = 24
+
+
+class IngestionSettings(BaseModel):
+    contextualize: bool = True
+    document_concurrency: int = 4
+
+
+class CorpusSettings(BaseModel):
+    description: str = "SEC EDGAR filings (10-K and 10-Q sections) for US public companies"
+    filterable_fields: dict[str, str] = {
+        "company": "stock ticker symbol, uppercase, e.g. NVDA",
+        "form_type": "SEC form type, either 10-K or 10-Q",
+        "fiscal_year": "four-digit fiscal year as an integer",
+        "section": "filing section, e.g. 'Item 1A'",
+    }
+    payload_index_fields: dict[str, IndexKind] = {
+        "company": "keyword",
+        "form_type": "keyword",
+        "fiscal_year": "integer",
+        "section": "keyword",
+    }
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_prefix="RAG_",
+        env_nested_delimiter="__",
+    )
+
+    openrouter: OpenRouterSettings = OpenRouterSettings()
+    qdrant: QdrantSettings = QdrantSettings()
+    chunking: ChunkingSettings = ChunkingSettings()
+    retrieval: RetrievalSettings = RetrievalSettings()
+    ingestion: IngestionSettings = IngestionSettings()
+    corpus: CorpusSettings = CorpusSettings()
+    document_store_path: Path = Path("data/parents.sqlite3")
