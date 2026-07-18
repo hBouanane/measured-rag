@@ -3,9 +3,8 @@
 import logging
 from typing import Any
 
-from rag.domain.errors import GenerationError
 from rag.domain.models import ScoredChunk
-from rag.ports.chat import ChatMessage, ChatModel
+from rag.ports.chat import ChatModel
 from rag.ports.reranking import Reranker
 
 logger = logging.getLogger(__name__)
@@ -30,26 +29,10 @@ class LlmReranker(Reranker):
     async def rerank(
         self, query: str, candidates: list[ScoredChunk], top_k: int
     ) -> list[ScoredChunk]:
-        if not candidates:
-            return []
-        try:
-            reply = await self._chat.complete_json(
-                [
-                    ChatMessage(role="system", content=_SYSTEM_PROMPT),
-                    ChatMessage(role="user", content=self._build_prompt(query, candidates)),
-                ],
-                schema=_SCHEMA,
-            )
-        except GenerationError:
-            logger.warning("reranking failed, keeping first-stage order")
-            return candidates[:top_k]
-
-        order = _sanitize(reply["ranking"], len(candidates))
-        reranked = [candidates[index] for index in order]
-        return [
-            ScoredChunk(chunk=scored.chunk, score=1.0 / position)
-            for position, scored in enumerate(reranked[:top_k], start=1)
-        ]
+        # TODO(you): ask complete_json for a ranking against _SCHEMA, _sanitize it, reorder
+        # candidates, rescore the top_k as 1/position; on GenerationError keep first-stage order —
+        # see LEARNING_PATH.md
+        raise NotImplementedError
 
     def _build_prompt(self, query: str, candidates: list[ScoredChunk]) -> str:
         passages = "\n\n".join(
@@ -61,9 +44,6 @@ class LlmReranker(Reranker):
 
 def _sanitize(ranking: list[int], count: int) -> list[int]:
     """Deduplicate, drop out-of-range indices, append anything the model forgot."""
-    seen: list[int] = []
-    for index in ranking:
-        if 0 <= index < count and index not in seen:
-            seen.append(index)
-    seen.extend(index for index in range(count) if index not in seen)
-    return seen
+    # TODO(you): keep first occurrence of each in-range index, then append every index in
+    # range(count) the model omitted — see LEARNING_PATH.md
+    raise NotImplementedError

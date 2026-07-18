@@ -3,7 +3,7 @@
 from rag.domain.models import Chunk, Document
 from rag.ports.chunking import ChunkingStrategy
 
-from .splitting import DEFAULT_SEPARATORS, split_text
+from .splitting import DEFAULT_SEPARATORS
 
 
 class RecursiveChunker(ChunkingStrategy):
@@ -14,15 +14,6 @@ class RecursiveChunker(ChunkingStrategy):
         self._separators = separators
 
     def chunk(self, document: Document) -> list[Chunk]:
-        return [
-            Chunk(
-                id=f"{document.id}:{index}",
-                document_id=document.id,
-                content=content,
-                index=index,
-                metadata=dict(document.metadata),
-            )
-            for index, content in enumerate(
-                split_text(document.content, self._max_chars, self._separators)
-            )
-        ]
+        # TODO(you): split_text the document content, then wrap each piece as a Chunk with id
+        # "<doc_id>:<index>" and a copy of the document metadata — see LEARNING_PATH.md
+        raise NotImplementedError

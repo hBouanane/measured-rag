@@ -1,35 +1,19 @@
 """Deterministic retrieval metrics over binary document-level relevance."""
 
-import math
-
 
 def recall_at_k(relevant: set[str], retrieved: list[str], k: int) -> float:
-    if not relevant:
-        return 0.0
-    hits = set(_unique(retrieved)[:k]) & relevant
-    return len(hits) / len(relevant)
+    # TODO(you): fraction of relevant ids found in the first k distinct retrieved ids; 0.0 when
+    # relevant is empty — see LEARNING_PATH.md
+    raise NotImplementedError
 
 
 def mrr(relevant: set[str], retrieved: list[str]) -> float:
-    for rank, doc_id in enumerate(_unique(retrieved), start=1):
-        if doc_id in relevant:
-            return 1.0 / rank
-    return 0.0
+    # TODO(you): 1/rank of the first relevant hit over distinct retrieved ids (1-based); 0.0 if none
+    # hit — see LEARNING_PATH.md
+    raise NotImplementedError
 
 
 def ndcg_at_k(relevant: set[str], retrieved: list[str], k: int) -> float:
-    if not relevant:
-        return 0.0
-    ranking = _unique(retrieved)[:k]
-    hits = enumerate(ranking, start=1)
-    dcg = sum(_gain(position) for position, doc_id in hits if doc_id in relevant)
-    ideal = sum(_gain(position) for position in range(1, min(len(relevant), k) + 1))
-    return dcg / ideal
-
-
-def _gain(position: int) -> float:
-    return 1.0 / math.log2(position + 1)
-
-
-def _unique(items: list[str]) -> list[str]:
-    return list(dict.fromkeys(items))
+    # TODO(you): DCG uses gain 1/log2(position+1) at each relevant position in the deduplicated
+    # top-k; divide by the ideal DCG of min(len(relevant), k) hits at the top — see LEARNING_PATH.md
+    raise NotImplementedError

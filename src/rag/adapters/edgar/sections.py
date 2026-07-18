@@ -17,32 +17,15 @@ class Section:
 
 
 def split_sections(text: str) -> list[Section]:
-    headings = _real_headings(text)
-    sections: list[Section] = []
-    for current, following in zip(headings, [*headings[1:], None], strict=False):
-        end = following.start() if following else len(text)
-        body = text[current.end() : end].strip()
-        if len(body) < _MIN_SECTION_CHARS:
-            continue
-        sections.append(
-            Section(
-                item=current.group(1).upper(),
-                title=current.group(2).strip().rstrip("."),
-                text=body,
-            )
-        )
-    return sections
+    # TODO(you): pair each _real_headings match with the next one's start (or end of text), slice
+    # the body between them, and keep only bodies of at least _MIN_SECTION_CHARS — see
+    # LEARNING_PATH.md
+    raise NotImplementedError
 
 
 def _real_headings(text: str) -> list[re.Match[str]]:
     """An item number usually appears twice (table of contents + body); the body
     occurrence is the one with the most content before the next heading."""
-    candidates = list(_HEADING.finditer(text))
-    best: dict[str, tuple[int, re.Match[str]]] = {}
-    for match, following in zip(candidates, [*candidates[1:], None], strict=False):
-        end = following.start() if following else len(text)
-        span = end - match.end()
-        item = match.group(1).upper()
-        if item not in best or span > best[item][0]:
-            best[item] = (span, match)
-    return sorted((match for _, match in best.values()), key=lambda match: match.start())
+    # TODO(you): for duplicate item numbers keep the match with the largest span until the next
+    # candidate heading, then return the winners sorted by position — see LEARNING_PATH.md
+    raise NotImplementedError

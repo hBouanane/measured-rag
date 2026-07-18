@@ -1,14 +1,10 @@
 """Two-stage retrieval — wide hybrid recall, then reranked precision."""
 
-import asyncio
-
 from rag.domain.models import Metadata, RoutedQuery, ScoredChunk
 from rag.ports.document_store import DocumentStore
 from rag.ports.embeddings import EmbeddingProvider
 from rag.ports.reranking import Reranker
 from rag.ports.vector_store import VectorStore
-
-from .fusion import reciprocal_rank_fusion
 
 
 class RetrievalService:
@@ -32,28 +28,18 @@ class RetrievalService:
 
     async def retrieve(self, routed: RoutedQuery, top_k: int = 8) -> list[ScoredChunk]:
         """Hybrid-search every sub-query, fuse, expand to parents, rerank."""
-        rankings = await asyncio.gather(
-            *(self._search_one(sub_query, routed.filters) for sub_query in routed.sub_queries)
-        )
-        fused = reciprocal_rank_fusion(list(rankings))
-        candidates = await self._expand_to_parents(fused[: self._rerank_candidates])
-        return await self._reranker.rerank(routed.original, candidates, top_k)
+        # TODO(you): gather _search_one per sub-query, reciprocal_rank_fusion the rankings, expand
+        # the top rerank_candidates to parents, then rerank against the original query — see
+        # LEARNING_PATH.md
+        raise NotImplementedError
 
     async def _search_one(self, sub_query: str, filters: Metadata) -> list[ScoredChunk]:
-        query_embedding = await self._embedder.embed_query(sub_query)
-        return await self._vector_store.search(
-            query_embedding, sub_query, top_k=self._first_stage_k, filters=filters or None
-        )
+        # TODO(you): embed the sub-query and hybrid-search the vector store with first_stage_k and
+        # filters (None when empty) — see LEARNING_PATH.md
+        raise NotImplementedError
 
     async def _expand_to_parents(self, candidates: list[ScoredChunk]) -> list[ScoredChunk]:
         """Swap children for their parents; a parent keeps its best child's rank and score."""
-        parent_ids = [c.chunk.parent_id for c in candidates if c.chunk.parent_id]
-        parents = await self._document_store.get(parent_ids) if parent_ids else {}
-
-        expanded: dict[str, ScoredChunk] = {}
-        for scored in candidates:
-            chunk = scored.chunk
-            if chunk.parent_id and chunk.parent_id in parents:
-                chunk = parents[chunk.parent_id]
-            expanded.setdefault(chunk.id, ScoredChunk(chunk=chunk, score=scored.score))
-        return list(expanded.values())
+        # TODO(you): batch-fetch all parent_ids from the document store, replace each child with its
+        # parent, and deduplicate keeping the first (best) occurrence — see LEARNING_PATH.md
+        raise NotImplementedError

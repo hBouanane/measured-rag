@@ -3,7 +3,7 @@
 from rag.domain.models import Chunk, Document
 from rag.ports.chunking import ChunkingStrategy
 
-from .splitting import DEFAULT_SEPARATORS, split_text
+from .splitting import DEFAULT_SEPARATORS
 
 
 class ParentChildChunker(ChunkingStrategy):
@@ -18,30 +18,12 @@ class ParentChildChunker(ChunkingStrategy):
         self._separators = separators
 
     def chunk(self, document: Document) -> list[Chunk]:
-        chunks: list[Chunk] = []
-        parent_texts = split_text(document.content, self._parent_chars, self._separators)
-        for parent_number, parent_text in enumerate(parent_texts):
-            parent = Chunk(
-                id=f"{document.id}:p{parent_number}",
-                document_id=document.id,
-                content=parent_text,
-                index=len(chunks),
-                metadata=dict(document.metadata),
-            )
-            chunks.append(parent)
-            chunks.extend(self._children_of(parent, document))
-        return chunks
+        # TODO(you): split into parent_chars pieces; for each, emit a parent Chunk id
+        # "<doc_id>:p<n>" followed by its children, with index counting every chunk emitted so far —
+        # see LEARNING_PATH.md
+        raise NotImplementedError
 
     def _children_of(self, parent: Chunk, document: Document) -> list[Chunk]:
-        child_texts = split_text(parent.content, self._child_chars, self._separators)
-        return [
-            Chunk(
-                id=f"{parent.id}.c{child_number}",
-                document_id=document.id,
-                content=content,
-                index=parent.index + 1 + child_number,
-                metadata=dict(document.metadata),
-                parent_id=parent.id,
-            )
-            for child_number, content in enumerate(child_texts)
-        ]
+        # TODO(you): split parent.content into child_chars pieces; each child gets id
+        # "<parent_id>.c<n>", parent_id set, and index parent.index + 1 + n — see LEARNING_PATH.md
+        raise NotImplementedError

@@ -1,10 +1,9 @@
 """Answer generation — grounded, cited responses over retrieved evidence."""
 
 import re
-from dataclasses import replace
 
 from rag.domain.models import Answer, Citation, Metadata, ScoredChunk
-from rag.ports.chat import ChatMessage, ChatModel
+from rag.ports.chat import ChatModel
 
 from .retrieval import RetrievalService
 from .routing import QueryRouter
@@ -39,60 +38,26 @@ class AnswerService:
         self, query: str, top_k: int = 8, filters: Metadata | None = None
     ) -> Answer:
         """Answer a question. Explicit ``filters`` override anything the router inferred."""
-        routed = await self._router.route(query)
-        if filters:
-            routed = replace(routed, filters={**routed.filters, **filters})
-        sources = await self._retrieval.retrieve(routed, top_k=top_k)
-        if not sources:
-            return Answer(
-                text="No relevant documents were found for this question.",
-                citations=(),
-                sources=(),
-            )
-
-        text = await self._chat.complete(
-            [
-                ChatMessage(role="system", content=_SYSTEM_PROMPT),
-                ChatMessage(role="user", content=_build_prompt(query, sources)),
-            ],
-            max_tokens=self._max_answer_tokens,
-        )
-        return Answer(
-            text=text, citations=_extract_citations(text, sources), sources=tuple(sources)
-        )
+        # TODO(you): route, merge explicit filters over routed ones, retrieve; if no sources return
+        # a fixed "not found" Answer, else complete with _SYSTEM_PROMPT + _build_prompt and attach
+        # _extract_citations — see LEARNING_PATH.md
+        raise NotImplementedError
 
 
 def _build_prompt(query: str, sources: list[ScoredChunk]) -> str:
-    blocks = []
-    for number, scored in enumerate(sources, start=1):
-        header = _source_header(scored)
-        blocks.append(f"[{number}] {header}\n{scored.chunk.content}")
-    joined = "\n\n---\n\n".join(blocks)
-    return f"Sources:\n\n{joined}\n\n---\n\nQuestion: {query}"
+    # TODO(you): number sources from 1, prefix each with _source_header, join blocks with "---"
+    # dividers, and end with the question — see LEARNING_PATH.md
+    raise NotImplementedError
 
 
 def _source_header(scored: ScoredChunk) -> str:
-    metadata = scored.chunk.metadata
-    keys = ("company", "form_type", "filing_date")
-    parts = [str(metadata[key]) for key in keys if key in metadata]
-    return " | ".join(parts) if parts else scored.chunk.document_id
+    # TODO(you): join company/form_type/filing_date metadata with " | ", falling back to the
+    # document id when none are present — see LEARNING_PATH.md
+    raise NotImplementedError
 
 
 def _extract_citations(text: str, sources: list[ScoredChunk]) -> tuple[Citation, ...]:
     """Map [n] markers in the answer back to the chunks they reference."""
-    citations: dict[str, Citation] = {}
-    for match in _CITATION_PATTERN.finditer(text):
-        number = int(match.group(1))
-        if not 1 <= number <= len(sources):
-            continue
-        chunk = sources[number - 1].chunk
-        citations.setdefault(
-            match.group(0),
-            Citation(
-                marker=match.group(0),
-                chunk_id=chunk.id,
-                document_id=chunk.document_id,
-                snippet=chunk.content[:200],
-            ),
-        )
-    return tuple(citations.values())
+    # TODO(you): finditer _CITATION_PATTERN, skip out-of-range numbers, and build one Citation per
+    # distinct marker (1-based index into sources, 200-char snippet) — see LEARNING_PATH.md
+    raise NotImplementedError

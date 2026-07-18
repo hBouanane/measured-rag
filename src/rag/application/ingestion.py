@@ -71,19 +71,10 @@ class IngestionPipeline:
 
     async def ingest_document(self, document: Document) -> tuple[int, int]:
         """Ingest one document. Returns (leaf chunks indexed, parent chunks stored)."""
-        chunks = self._chunker.chunk(document)
-        parents, leaves = _split_hierarchy(chunks)
-
-        if self._contextualizer is not None:
-            leaves = await self._contextualizer.contextualize(document, leaves)
-
-        embeddings = await self._embedder.embed_documents([c.embedding_text for c in leaves])
-
-        await self._vector_store.delete_document(document.id)
-        await self._vector_store.upsert(leaves, embeddings)
-        if parents:
-            await self._document_store.put(parents)
-        return len(leaves), len(parents)
+        # TODO(you): chunk, split parents from leaves, contextualize leaves if configured, embed
+        # their embedding_text, delete old vectors for the document, upsert, and put parents in the
+        # document store — see LEARNING_PATH.md
+        raise NotImplementedError
 
     @staticmethod
     def _record(
@@ -104,7 +95,6 @@ class IngestionPipeline:
 
 def _split_hierarchy(chunks: list[Chunk]) -> tuple[list[Chunk], list[Chunk]]:
     """Separate parent chunks (referenced by others) from indexable leaf chunks."""
-    parent_ids = {chunk.parent_id for chunk in chunks if chunk.parent_id}
-    parents = [chunk for chunk in chunks if chunk.id in parent_ids]
-    leaves = [chunk for chunk in chunks if chunk.id not in parent_ids]
-    return parents, leaves
+    # TODO(you): a parent is any chunk whose id appears as another chunk's parent_id; everything
+    # else is a leaf — see LEARNING_PATH.md
+    raise NotImplementedError

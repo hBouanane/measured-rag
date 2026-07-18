@@ -2,11 +2,9 @@
 
 import asyncio
 import logging
-from dataclasses import replace
 
-from rag.domain.errors import GenerationError
 from rag.domain.models import Chunk, Document
-from rag.ports.chat import ChatMessage, ChatModel
+from rag.ports.chat import ChatModel
 
 logger = logging.getLogger(__name__)
 
@@ -41,21 +39,12 @@ class ChunkContextualizer:
 
     async def contextualize(self, document: Document, chunks: list[Chunk]) -> list[Chunk]:
         """Fill in ``context``; a chunk whose generation fails is kept bare."""
-        document_text = document.content[: self._max_document_chars]
-        return list(
-            await asyncio.gather(
-                *(self._contextualize_one(document_text, chunk) for chunk in chunks)
-            )
-        )
+        # TODO(you): truncate the document to max_document_chars, then asyncio.gather
+        # _contextualize_one over all chunks — see LEARNING_PATH.md
+        raise NotImplementedError
 
     async def _contextualize_one(self, document_text: str, chunk: Chunk) -> Chunk:
-        prompt = _PROMPT.format(document=document_text, chunk=chunk.content)
-        async with self._semaphore:
-            try:
-                context = await self._chat.complete(
-                    [ChatMessage(role="user", content=prompt)], max_tokens=150
-                )
-            except GenerationError:
-                logger.warning("context generation failed for chunk %s, keeping bare", chunk.id)
-                return chunk
-        return replace(chunk, context=context.strip())
+        # TODO(you): under the semaphore, ask the chat model with _PROMPT and dataclasses.replace
+        # the chunk's context; on GenerationError log and return the chunk bare — see
+        # LEARNING_PATH.md
+        raise NotImplementedError

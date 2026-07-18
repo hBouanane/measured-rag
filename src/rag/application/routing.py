@@ -3,9 +3,8 @@
 import logging
 from typing import Any
 
-from rag.domain.errors import GenerationError
-from rag.domain.models import Metadata, QueryIntent, RoutedQuery
-from rag.ports.chat import ChatMessage, ChatModel
+from rag.domain.models import Metadata, RoutedQuery
+from rag.ports.chat import ChatModel
 
 logger = logging.getLogger(__name__)
 
@@ -56,29 +55,13 @@ class QueryRouter:
 
     async def route(self, query: str) -> RoutedQuery:
         """Route a query; on any model failure, fall back to a plain single-query lookup."""
-        try:
-            raw = await self._chat.complete_json(
-                [
-                    ChatMessage(role="system", content=self._system_prompt),
-                    ChatMessage(role="user", content=query),
-                ],
-                schema=_SCHEMA,
-            )
-        except GenerationError:
-            logger.warning("query routing failed, falling back to plain lookup")
-            return RoutedQuery(original=query, intent=QueryIntent.LOOKUP, sub_queries=(query,))
-
-        return RoutedQuery(
-            original=query,
-            intent=QueryIntent(raw["intent"]),
-            sub_queries=tuple(raw["sub_queries"]) or (query,),
-            filters=self._known_filters(raw.get("filters", {})),
-        )
+        # TODO(you): complete_json against _SCHEMA and build a RoutedQuery from it; on
+        # GenerationError fall back to a single-sub-query LOOKUP; pass filters through
+        # _known_filters — see LEARNING_PATH.md
+        raise NotImplementedError
 
     def _known_filters(self, filters: dict[str, Any]) -> Metadata:
         """Keep only filters on fields we declared — the model may hallucinate others."""
-        return {
-            name: value
-            for name, value in filters.items()
-            if name in self._filterable_fields and isinstance(value, str | int | float | bool)
-        }
+        # TODO(you): keep only declared field names whose values are scalar (str/int/float/bool) —
+        # see LEARNING_PATH.md
+        raise NotImplementedError

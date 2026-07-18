@@ -6,9 +6,7 @@ Token indices come from a stable hash so ingestion and querying agree
 across processes.
 """
 
-import hashlib
 import re
-from collections import Counter
 from dataclasses import dataclass
 
 _TOKEN = re.compile(r"[a-z0-9]+")
@@ -29,15 +27,7 @@ class SparseVector:
 
 class SparseEncoder:
     def encode(self, text: str) -> SparseVector:
-        counts = Counter(_tokens(text))
-        pairs = sorted((_index(token), float(count)) for token, count in counts.items())
-        return SparseVector(indices=[i for i, _ in pairs], values=[v for _, v in pairs])
-
-
-def _tokens(text: str) -> list[str]:
-    return [token for token in _TOKEN.findall(text.lower()) if token not in _STOPWORDS]
-
-
-def _index(token: str) -> int:
-    digest = hashlib.sha1(token.encode()).digest()
-    return int.from_bytes(digest[:4], "big") & 0x7FFFFFFF
+        # TODO(you): lowercase-tokenize with _TOKEN, drop _STOPWORDS, count term frequencies, map
+        # each token to a stable 31-bit index (first 4 bytes of its sha1), and emit index/value
+        # lists sorted by index — see LEARNING_PATH.md
+        raise NotImplementedError
