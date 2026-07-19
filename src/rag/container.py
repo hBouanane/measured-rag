@@ -61,13 +61,13 @@ def build_container(settings: Settings) -> Container:
     answer_chat = OpenRouterChat(
         http_client,
         model=settings.openrouter.answer_model,
-        enable_reasoning=settings.openrouter.enable_reasoning,
+        enable_reasoning=settings.openrouter.answer_reasoning,
         rate_limiter=rate_limiter,
     )
     fast_chat = OpenRouterChat(
         http_client,
         model=settings.openrouter.fast_model,
-        enable_reasoning=settings.openrouter.enable_reasoning,
+        enable_reasoning=settings.openrouter.fast_reasoning,
         rate_limiter=rate_limiter,
     )
     vector_store = QdrantVectorStore(

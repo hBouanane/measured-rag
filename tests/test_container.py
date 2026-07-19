@@ -25,7 +25,8 @@ def test_defaults_use_verified_model_slugs(tmp_path: Path) -> None:
     assert settings.openrouter.embedding_model == "nvidia/llama-nemotron-embed-vl-1b-v2:free"
     assert settings.openrouter.rerank_model == "nvidia/llama-nemotron-rerank-vl-1b-v2:free"
     assert settings.openrouter.answer_model == "tencent/hy3:free"
-    assert settings.openrouter.enable_reasoning is True
+    assert settings.openrouter.answer_reasoning is True
+    assert settings.openrouter.fast_reasoning is False
     assert settings.qdrant.url == "http://localhost:6333"
 
 

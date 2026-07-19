@@ -16,7 +16,12 @@ class OpenRouterSettings(BaseModel):
     embedding_dimensions: int = 2048
     answer_model: str = "tencent/hy3:free"
     fast_model: str = "tencent/hy3:free"
-    enable_reasoning: bool = True
+    answer_reasoning: bool = True
+    fast_reasoning: bool = False
+    """fast_model runs short, templated, high-volume tasks (context blurbs, query
+    routing) — reasoning there mostly burns tokens on invisible thinking and, with
+    a fixed max_tokens budget, can starve the real output entirely. Reserve
+    reasoning for answer synthesis, where it earns its cost."""
     rerank_model: str = "nvidia/llama-nemotron-rerank-vl-1b-v2:free"
     timeout_seconds: float = 120.0
     requests_per_minute: float | None = 15.0
