@@ -68,6 +68,13 @@ class OpenRouterChat(ChatModel):
                 retry_base_delay=self._retry_base_delay,
                 rate_limiter=self._rate_limiter,
             )
-            return str(data["choices"][0]["message"]["content"])
+            content = data["choices"][0]["message"]["content"]
+            if content is None:
+                finish_reason = data["choices"][0].get("finish_reason")
+                raise GenerationError(
+                    f"model returned no content (finish_reason={finish_reason}) — "
+                    "likely max_tokens exhausted by a reasoning trace"
+                )
+            return str(content)
         except (httpx.HTTPError, KeyError, IndexError, TypeError) as error:
             raise GenerationError(f"chat completion failed: {error}") from error

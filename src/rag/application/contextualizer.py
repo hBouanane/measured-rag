@@ -34,10 +34,14 @@ class ChunkContextualizer:
         chat: ChatModel,
         max_document_chars: int = 60_000,
         concurrency: int = 8,
+        max_tokens: int = 700,
     ) -> None:
+        """``max_tokens`` must leave room for a reasoning model's hidden reasoning
+        trace, not just the final context blurb — a small budget starves the answer."""
         self._chat = chat
         self._max_document_chars = max_document_chars
         self._semaphore = asyncio.Semaphore(concurrency)
+        self._max_tokens = max_tokens
 
     async def contextualize(self, document: Document, chunks: list[Chunk]) -> list[Chunk]:
         """Fill in ``context``; a chunk whose generation fails is kept bare."""
@@ -53,9 +57,11 @@ class ChunkContextualizer:
         async with self._semaphore:
             try:
                 context = await self._chat.complete(
-                    [ChatMessage(role="user", content=prompt)], max_tokens=150
+                    [ChatMessage(role="user", content=prompt)], max_tokens=self._max_tokens
                 )
-            except GenerationError:
-                logger.warning("context generation failed for chunk %s, keeping bare", chunk.id)
+            except GenerationError as error:
+                logger.warning(
+                    "context generation failed for chunk %s, keeping bare: %s", chunk.id, error
+                )
                 return chunk
         return replace(chunk, context=context.strip())

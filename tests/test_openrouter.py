@@ -125,6 +125,28 @@ async def test_chat_reasoning_flag_is_sent_when_enabled() -> None:
 
 
 @respx.mock
+async def test_chat_null_content_raises_generation_error() -> None:
+    """A reasoning model that exhausts max_tokens on its hidden trace returns
+    content: null, finish_reason: length — this must fail loudly, not silently
+    stringify to the literal text "None"."""
+    respx.post(f"{BASE}/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": None}, "finish_reason": "length"}
+                ]
+            },
+        )
+    )
+
+    with pytest.raises(GenerationError):
+        await OpenRouterChat(client(), model="m").complete(
+            [ChatMessage(role="user", content="hi")]
+        )
+
+
+@respx.mock
 async def test_chat_malformed_json_raises_generation_error() -> None:
     respx.post(f"{BASE}/chat/completions").mock(
         return_value=httpx.Response(

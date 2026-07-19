@@ -26,6 +26,17 @@ async def test_failed_generation_keeps_chunk_bare() -> None:
     assert result[0].content == "content of c1"
 
 
+async def test_failure_log_includes_the_actual_error(caplog) -> None:
+    chat = FakeChat()
+    chat.failing = True
+    contextualizer = ChunkContextualizer(chat)
+
+    with caplog.at_level("WARNING"):
+        await contextualizer.contextualize(make_document(), [make_chunk("c1")])
+
+    assert "scripted failure" in caplog.text
+
+
 async def test_context_changes_embedding_text_only() -> None:
     chat = FakeChat()
     chat.text_replies.append("Acme 10-K 2025, risk section")
