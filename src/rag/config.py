@@ -14,8 +14,8 @@ class OpenRouterSettings(BaseModel):
     base_url: str = "https://openrouter.ai/api/v1"
     embedding_model: str = "nvidia/llama-nemotron-embed-vl-1b-v2:free"
     embedding_dimensions: int = 2048
-    answer_model: str = "tencent/hy3:free"
-    fast_model: str = "tencent/hy3:free"
+    answer_model: str = "nvidia/nemotron-3-super-120b-a12b:free"
+    fast_model: str = "nvidia/nemotron-3.5-lightning:free"
     answer_reasoning: bool = True
     fast_reasoning: bool = False
     """fast_model runs short, templated, high-volume tasks (context blurbs, query

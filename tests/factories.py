@@ -1,8 +1,12 @@
 from rag.domain.models import Chunk, Document, Metadata, ScoredChunk
 
 
-def make_document(doc_id: str = "doc-1", content: str = "full document text") -> Document:
-    return Document(id=doc_id, content=content)
+def make_document(
+    doc_id: str = "doc-1",
+    content: str = "full document text",
+    metadata: Metadata | None = None,
+) -> Document:
+    return Document(id=doc_id, content=content, metadata=metadata or {})
 
 
 def make_chunk(

@@ -5,7 +5,7 @@ from tests.fakes import FakeChat
 
 async def test_fills_context_on_every_chunk() -> None:
     chat = FakeChat()
-    chat.text_replies.extend(["ctx one", "ctx two"])
+    chat.json_replies.extend([{"context": "ctx one"}, {"context": "ctx two"}])
     contextualizer = ChunkContextualizer(chat)
 
     result = await contextualizer.contextualize(
@@ -37,9 +37,33 @@ async def test_failure_log_includes_the_actual_error(caplog) -> None:
     assert "scripted failure" in caplog.text
 
 
+async def test_prompt_carries_document_metadata() -> None:
+    """Without it the model invents a company name, which then gets embedded."""
+    chat = FakeChat()
+    chat.json_replies.append({"context": "ctx"})
+    document = make_document(metadata={"company": "NVDA", "form_type": "10-K", "fiscal_year": 2026})
+
+    await ChunkContextualizer(chat).contextualize(document, [make_chunk("c1")])
+
+    prompt = chat.calls[0][-1].content
+    assert "NVDA" in prompt
+    assert "10-K" in prompt
+    assert "2026" in prompt
+
+
+async def test_blank_context_leaves_the_chunk_bare() -> None:
+    chat = FakeChat()
+    chat.json_replies.append({"context": "   "})
+    contextualizer = ChunkContextualizer(chat)
+
+    (chunk,) = await contextualizer.contextualize(make_document(), [make_chunk("c1")])
+
+    assert chunk.context is None
+
+
 async def test_context_changes_embedding_text_only() -> None:
     chat = FakeChat()
-    chat.text_replies.append("Acme 10-K 2025, risk section")
+    chat.json_replies.append({"context": "Acme 10-K 2025, risk section"})
     contextualizer = ChunkContextualizer(chat)
 
     (chunk,) = await contextualizer.contextualize(make_document(), [make_chunk("c1")])

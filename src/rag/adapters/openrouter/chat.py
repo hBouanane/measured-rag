@@ -43,10 +43,10 @@ class OpenRouterChat(ChatModel):
             }
         }
         content = await self._content(payload)
-        try:
-            return cast(dict[str, Any], json.loads(content))
-        except json.JSONDecodeError as error:
-            raise GenerationError(f"model returned invalid JSON: {content[:200]}") from error
+        parsed = _parse_json_object(content)
+        if parsed is None:
+            raise GenerationError(f"model returned invalid JSON: {content[:200]}")
+        return parsed
 
     def _payload(self, messages: list[ChatMessage], max_tokens: int) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -54,8 +54,7 @@ class OpenRouterChat(ChatModel):
             "messages": [{"role": m.role, "content": m.content} for m in messages],
             "max_tokens": max_tokens,
         }
-        if self._enable_reasoning:
-            payload["reasoning"] = {"enabled": True}
+        payload["reasoning"] = {"enabled": self._enable_reasoning}
         return payload
 
     async def _content(self, payload: dict[str, Any]) -> str:
@@ -78,3 +77,27 @@ class OpenRouterChat(ChatModel):
             return str(content)
         except (httpx.HTTPError, KeyError, IndexError, TypeError) as error:
             raise GenerationError(f"chat completion failed: {error}") from error
+
+
+def _parse_json_object(content: str) -> dict[str, Any] | None:
+    """Pull a JSON object out of a reply, tolerating markdown fences and prose.
+
+    Instruction-following varies across models: some narrate their reasoning
+    before emitting the object even when a schema is supplied.
+    """
+    for candidate in _candidates(content):
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return cast(dict[str, Any], parsed)
+    return None
+
+
+def _candidates(content: str) -> list[str]:
+    stripped = content.strip()
+    start, end = stripped.find("{"), stripped.rfind("}")
+    if start == -1 or end <= start:
+        return [stripped]
+    return [stripped, stripped[start : end + 1]]

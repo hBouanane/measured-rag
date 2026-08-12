@@ -95,7 +95,8 @@ async def test_chat_complete_json_sends_schema_and_parses() -> None:
 
 
 @respx.mock
-async def test_chat_reasoning_flag_is_omitted_by_default() -> None:
+async def test_chat_reasoning_is_explicitly_disabled_by_default() -> None:
+    """Several models reason unless told not to, silently eating the token budget."""
     route = respx.post(f"{BASE}/chat/completions").mock(
         return_value=httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
     )
@@ -105,7 +106,7 @@ async def test_chat_reasoning_flag_is_omitted_by_default() -> None:
     import json
 
     body = json.loads(route.calls[0].request.content)
-    assert "reasoning" not in body
+    assert body["reasoning"] == {"enabled": False}
 
 
 @respx.mock
@@ -144,6 +145,63 @@ async def test_chat_null_content_raises_generation_error() -> None:
         await OpenRouterChat(client(), model="m").complete(
             [ChatMessage(role="user", content="hi")]
         )
+
+
+@respx.mock
+async def test_chat_json_survives_a_prose_preamble() -> None:
+    """Some models narrate their reasoning before emitting the JSON object."""
+    respx.post(f"{BASE}/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": "Here's my thinking:\n1. blah\n\n{\"x\": 1}"}}
+                ]
+            },
+        )
+    )
+
+    result = await OpenRouterChat(client(), model="m").complete_json(
+        [ChatMessage(role="user", content="hi")], schema={"type": "object"}
+    )
+
+    assert result == {"x": 1}
+
+
+@respx.mock
+async def test_chat_json_survives_a_markdown_fence() -> None:
+    respx.post(f"{BASE}/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": '```json\n{"x": 2}\n```'}}]},
+        )
+    )
+
+    result = await OpenRouterChat(client(), model="m").complete_json(
+        [ChatMessage(role="user", content="hi")], schema={"type": "object"}
+    )
+
+    assert result == {"x": 2}
+
+
+@respx.mock
+async def test_chat_json_handles_nested_objects_after_prose() -> None:
+    respx.post(f"{BASE}/chat/completions").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": 'thinking...\n{"a": {"b": [1, 2]}, "c": 3}'}}
+                ]
+            },
+        )
+    )
+
+    result = await OpenRouterChat(client(), model="m").complete_json(
+        [ChatMessage(role="user", content="hi")], schema={"type": "object"}
+    )
+
+    assert result == {"a": {"b": [1, 2]}, "c": 3}
 
 
 @respx.mock
