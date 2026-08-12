@@ -56,3 +56,24 @@ def test_titles_are_captured() -> None:
     sections = split_sections(FILING)
 
     assert sections[1].title == "Risk Factors"
+
+
+def test_index_only_at_the_end_of_the_document_is_not_mistaken_for_structure() -> None:
+    """Some filers list every Item as a back-of-document index, leaving the body
+    unheaded. Matching that index would silently discard the whole filing."""
+    body = "Substantive narrative about the business. " * 2000
+    index = "\n".join(f"Item {n}. Some Heading" for n in range(1, 17))
+    trailing = "Form 10-K Summary. " * 40
+
+    sections = split_sections(f"{body}\n\n{index}\n\n{trailing}")
+
+    assert sections == []
+
+
+def test_partial_structure_below_the_coverage_floor_is_rejected() -> None:
+    body = "Unheaded narrative text that dominates the filing. " * 3000
+    tail = "Item 16. Form 10-K Summary\n" + "Summary content here. " * 50
+
+    sections = split_sections(f"{body}\n\n{tail}")
+
+    assert sections == []

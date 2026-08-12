@@ -37,12 +37,19 @@ async def _download_company(
 ) -> None:
     filings = select_filings(await client.submissions(cik), forms=forms, since_year=since)
     rows: list[dict[str, Any]] = []
+    unsplit = 0
     for filing in filings:
         html = await client.filing_html(cik, filing.accession, filing.primary_document)
-        rows.extend(_rows(ticker, cik, filing, split_sections(html_to_text(html))))
+        text = html_to_text(html)
+        sections = split_sections(text)
+        if not sections:
+            unsplit += 1
+            sections = [Section(item="full", title="Full filing", text=text)]
+        rows.extend(_rows(ticker, cik, filing, sections))
     path = out_dir / f"{ticker}.jsonl"
     path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
-    print(f"{ticker}: {len(filings)} filings -> {len(rows)} sections -> {path}")
+    note = f" ({unsplit} kept whole — no Item structure found)" if unsplit else ""
+    print(f"{ticker}: {len(filings)} filings -> {len(rows)} sections{note} -> {path}")
 
 
 def _rows(

@@ -7,6 +7,13 @@ _HEADING = re.compile(
     r"^[ \t]*item[ \t]+(\d{1,2}[a-c]?)\.?[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE
 )
 _MIN_SECTION_CHARS = 200
+_MIN_COVERAGE = 0.5
+"""Fraction of the filing the detected sections must account for.
+
+Filers who list every Item as a back-of-document index leave the body unheaded;
+matching that index yields a handful of tiny sections and drops everything else.
+Below this floor the structure is treated as not found, so the caller can keep
+the filing whole instead of silently losing it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,6 +24,7 @@ class Section:
 
 
 def split_sections(text: str) -> list[Section]:
+    """Split into Item sections, or return nothing if the filing has no usable structure."""
     headings = _real_headings(text)
     sections: list[Section] = []
     for current, following in zip(headings, [*headings[1:], None], strict=False):
@@ -31,6 +39,9 @@ def split_sections(text: str) -> list[Section]:
                 text=body,
             )
         )
+    covered = sum(len(section.text) for section in sections)
+    if not text or covered / len(text) < _MIN_COVERAGE:
+        return []
     return sections
 
 
