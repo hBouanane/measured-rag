@@ -25,7 +25,7 @@ class LocalReranker(Reranker):
     ) -> list[ScoredChunk]:
         if not candidates:
             return []
-        passages = [c.chunk.content[: self._max_candidate_chars] for c in candidates]
+        passages = [c.chunk.embedding_text[: self._max_candidate_chars] for c in candidates]
         scores = await asyncio.to_thread(self._score, query, passages)
         rescored = [
             ScoredChunk(chunk=candidate.chunk, score=float(score))

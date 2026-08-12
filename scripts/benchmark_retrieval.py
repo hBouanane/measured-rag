@@ -10,7 +10,7 @@ is bypassed: a non-deterministic rewrite would make runs incomparable.
 import argparse
 import asyncio
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from qdrant_client import AsyncQdrantClient
@@ -36,6 +36,7 @@ class Approach:
     expand_to_parents: bool
     rerank: bool
     company_filter: bool = False
+    collection: str | None = None  # None = the configured default
 
 
 APPROACHES = [
@@ -57,7 +58,7 @@ class Result:
     seconds_per_query: float
 
 
-async def benchmark(golden_path: Path, k: int) -> list[Result]:
+async def benchmark(golden_path: Path, k: int, approaches: list[Approach]) -> list[Result]:
     settings = Settings()
     container = build_container(settings)  # builds the embedder and models once
     examples = load_golden(golden_path)
@@ -67,7 +68,7 @@ async def benchmark(golden_path: Path, k: int) -> list[Result]:
     try:
         return [
             await _score(approach, settings, embedder, reranker, examples, k)
-            for approach in APPROACHES
+            for approach in approaches
         ]
     finally:
         await container.aclose()
@@ -86,7 +87,7 @@ async def _score(
         embedder=embedder,
         vector_store=QdrantVectorStore(
             client,
-            collection=settings.qdrant.collection,
+            collection=approach.collection or settings.qdrant.collection,
             dimensions=embedder.dimensions,
             search_mode=approach.search_mode,
         ),
@@ -159,8 +160,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--golden", type=Path, default=Path("eval/golden.jsonl"))
     parser.add_argument("--k", type=int, default=5)
+    parser.add_argument(
+        "--compare-collection",
+        help="run the same approaches against a second collection (e.g. an enriched index)",
+    )
     args = parser.parse_args()
-    results = asyncio.run(benchmark(args.golden, args.k))
+    approaches = list(APPROACHES)
+    if args.compare_collection:
+        approaches += [
+            replace(a, name=f"{a.name} [enriched]", collection=args.compare_collection)
+            for a in APPROACHES
+        ]
+    results = asyncio.run(benchmark(args.golden, args.k, approaches))
     _report(results, args.k, len(load_golden(args.golden)))
 
 

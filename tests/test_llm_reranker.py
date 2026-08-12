@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from rag.adapters.reranking.llm_reranker import LlmReranker
 from rag.domain.models import ScoredChunk
 from tests.factories import make_chunk, scored
@@ -34,6 +36,20 @@ async def test_bad_indices_are_dropped_and_missing_ones_appended() -> None:
     result = await LlmReranker(chat).rerank("q", candidates(), top_k=3)
 
     assert [s.chunk.id for s in result] == ["b", "a", "c"]
+
+
+async def test_prompt_carries_the_chunk_context() -> None:
+    """The reranker must see the same identity the first stage matched on,
+    or it re-sorts by topic alone and undoes enrichment."""
+    chat = FakeChat()
+    chat.json_replies.append({"ranking": [0]})
+    described = ScoredChunk(
+        chunk=replace(make_chunk("a"), context="company: NVDA | section: Item 7A"), score=0.9
+    )
+
+    await LlmReranker(chat).rerank("q", [described], top_k=1)
+
+    assert "NVDA" in chat.calls[0][-1].content
 
 
 async def test_model_failure_returns_first_stage_order() -> None:

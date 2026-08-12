@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import httpx
 import pytest
 import respx
@@ -7,8 +9,9 @@ from rag.adapters.openrouter.embedder import OpenRouterEmbedder
 from rag.adapters.openrouter.rate_limit import RateLimiter
 from rag.adapters.openrouter.reranker import OpenRouterReranker
 from rag.domain.errors import EmbeddingError, GenerationError
+from rag.domain.models import ScoredChunk
 from rag.ports.chat import ChatMessage
-from tests.factories import scored
+from tests.factories import make_chunk, scored
 
 BASE = "https://openrouter.ai/api/v1"
 
@@ -284,6 +287,23 @@ async def test_reranker_paces_calls_through_a_shared_rate_limiter() -> None:
     await reranker.rerank("q", [scored("a", 0.9)], top_k=1)
 
     assert limiter.entries == 1
+
+
+@respx.mock
+async def test_reranker_sends_the_chunk_context_with_each_document() -> None:
+    route = respx.post(f"{BASE}/rerank").mock(
+        return_value=httpx.Response(200, json={"results": []})
+    )
+    described = ScoredChunk(
+        chunk=replace(make_chunk("a"), context="company: NVDA | section: Item 7A"), score=0.9
+    )
+
+    await OpenRouterReranker(client(), model="m").rerank("q", [described], top_k=1)
+
+    import json
+
+    body = json.loads(route.calls[0].request.content)
+    assert "NVDA" in body["documents"][0]
 
 
 @respx.mock

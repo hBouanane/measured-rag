@@ -71,10 +71,9 @@ class IngestionPipeline:
     async def ingest_document(self, document: Document) -> tuple[int, int]:
         """Ingest one document. Returns (leaf chunks indexed, parent chunks stored)."""
         chunks = self._chunker.chunk(document)
-        parents, leaves = _split_hierarchy(chunks)
-
         if self._enricher is not None:
-            leaves = await self._enricher.enrich(document, leaves)
+            chunks = await self._enricher.enrich(document, chunks)
+        parents, leaves = _split_hierarchy(chunks)
 
         embeddings = await self._embedder.embed_documents([c.embedding_text for c in leaves])
 

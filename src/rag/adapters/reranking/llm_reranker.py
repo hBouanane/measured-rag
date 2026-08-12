@@ -53,7 +53,7 @@ class LlmReranker(Reranker):
 
     def _build_prompt(self, query: str, candidates: list[ScoredChunk]) -> str:
         passages = "\n\n".join(
-            f"[{index}] {scored.chunk.content[: self._max_candidate_chars]}"
+            f"[{index}] {scored.chunk.embedding_text[: self._max_candidate_chars]}"
             for index, scored in enumerate(candidates)
         )
         return f"Question: {query}\n\nPassages:\n\n{passages}"

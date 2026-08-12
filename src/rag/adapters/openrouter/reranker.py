@@ -38,7 +38,7 @@ class OpenRouterReranker(Reranker):
         payload = {
             "model": self._model,
             "query": query,
-            "documents": [c.chunk.content[: self._max_candidate_chars] for c in candidates],
+            "documents": [c.chunk.embedding_text[: self._max_candidate_chars] for c in candidates],
             "top_n": top_k,
         }
         try:

@@ -1,6 +1,13 @@
 from rag.application.ingestion import IngestionPipeline
 from tests.factories import make_chunk, make_document
-from tests.fakes import FakeChunker, FakeDocumentStore, FakeEmbedder, FakeVectorStore, ListSource
+from tests.fakes import (
+    FakeChunker,
+    FakeDocumentStore,
+    FakeEmbedder,
+    FakeVectorStore,
+    ListSource,
+    RecordingEnricher,
+)
 
 
 def make_pipeline(
@@ -41,6 +48,26 @@ async def test_parents_go_to_document_store_not_the_index() -> None:
     assert set(vector_store.chunks) == {"child-1", "child-2"}
     assert set(document_store.chunks) == {"parent"}
     assert (report.chunks_indexed, report.parents_stored) == (2, 1)
+
+
+async def test_parents_are_enriched_too() -> None:
+    """Retrieval hands parents to the reranker and the generator, so a bare
+    parent throws away the identity its children were matched on."""
+    chunks = [make_chunk("parent"), make_chunk("child", parent_id="parent")]
+    vector_store = FakeVectorStore()
+    document_store = FakeDocumentStore()
+    pipeline = IngestionPipeline(
+        chunker=FakeChunker({"doc-1": chunks}),
+        embedder=FakeEmbedder(),
+        vector_store=vector_store,
+        document_store=document_store,
+        enricher=RecordingEnricher("company: ACME"),
+    )
+
+    await pipeline.ingest(ListSource([make_document()]))
+
+    assert document_store.chunks["parent"].context == "company: ACME"
+    assert vector_store.chunks["child"].context == "company: ACME"
 
 
 async def test_reingestion_deletes_before_upserting() -> None:
