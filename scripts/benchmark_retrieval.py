@@ -37,6 +37,7 @@ class Approach:
     rerank: bool
     company_filter: bool = False
     collection: str | None = None  # None = the configured default
+    document_store: Path | None = None  # parents must come from the matching ingest
 
 
 APPROACHES = [
@@ -91,7 +92,7 @@ async def _score(
             dimensions=embedder.dimensions,
             search_mode=approach.search_mode,
         ),
-        document_store=SqliteDocumentStore(settings.document_store_path),
+        document_store=SqliteDocumentStore(approach.document_store or settings.document_store_path),
         reranker=reranker if approach.rerank else PassthroughReranker(),
         first_stage_k=settings.retrieval.first_stage_k,
         rerank_candidates=settings.retrieval.rerank_candidates,
@@ -164,11 +165,21 @@ def main() -> None:
         "--compare-collection",
         help="run the same approaches against a second collection (e.g. an enriched index)",
     )
+    parser.add_argument(
+        "--compare-store",
+        type=Path,
+        help="parent store written by that collection's ingest",
+    )
     args = parser.parse_args()
     approaches = list(APPROACHES)
     if args.compare_collection:
         approaches += [
-            replace(a, name=f"{a.name} [enriched]", collection=args.compare_collection)
+            replace(
+                a,
+                name=f"{a.name} [enriched]",
+                collection=args.compare_collection,
+                document_store=args.compare_store,
+            )
             for a in APPROACHES
         ]
     results = asyncio.run(benchmark(args.golden, args.k, approaches))
