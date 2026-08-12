@@ -52,7 +52,8 @@ class ChunkingSettings(BaseModel):
 
 
 class RetrievalSettings(BaseModel):
-    reranker: Literal["rerank_api", "llm"] = "rerank_api"
+    reranker: Literal["local", "rerank_api", "llm", "none"] = "local"
+    local_rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     first_stage_k: int = 40
     rerank_candidates: int = 24
 

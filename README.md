@@ -57,10 +57,27 @@ Or run everything containerized: `docker compose up --build`.
 ## Evaluation
 
 ```sh
-uv run python scripts/make_golden.py --data data/edgar --count 50   # draft, then curate by hand
-uv run python scripts/evaluate.py --golden eval/golden.jsonl --k 8  # deterministic IR metrics
-uv run python scripts/evaluate.py --golden eval/golden.jsonl --judge # + LLM-judged answers
+# golden set built from the corpus itself — every question/section pairing is
+# verified against the text, so a wrong label fails loudly instead of skewing metrics
+uv run python scripts/make_edgar_golden.py --data data/edgar --out eval/golden.jsonl
+
+# compare retrieval strategies (offline, no API quota)
+uv run python scripts/benchmark_retrieval.py --golden eval/golden.jsonl --k 5
+
+# end-to-end metrics incl. LLM-judged answers (needs OpenRouter quota)
+uv run python scripts/evaluate.py --golden eval/golden.jsonl --k 8 --judge
 ```
+
+Measured on this corpus (2767 chunks, 63 sections, 20 questions):
+
+| strategy | recall@10 | MRR | nDCG@10 | sec/query |
+|---|---|---|---|---|
+| no rerank | 0.942 | 0.836 | 0.831 | 0.04 |
+| local cross-encoder | 0.958 | 0.820 | 0.862 | 1.38 |
+
+Reranking buys +0.031 nDCG for +1.3s/query here — a poor trade, because hybrid
+search alone already reaches 0.94 recall on a 63-section corpus. Reranking earns
+its cost when first-stage precision collapses; see [scaling to 1M](docs/scaling-to-1m.md).
 
 ## Development
 

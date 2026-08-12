@@ -8,12 +8,14 @@ from qdrant_client import AsyncQdrantClient
 from rag.adapters.chunking.parent_child import ParentChildChunker
 from rag.adapters.chunking.recursive import RecursiveChunker
 from rag.adapters.local.embedder import LocalEmbedder
+from rag.adapters.local.reranker import LocalReranker
 from rag.adapters.openrouter.chat import OpenRouterChat
 from rag.adapters.openrouter.embedder import OpenRouterEmbedder
 from rag.adapters.openrouter.rate_limit import RateLimiter
 from rag.adapters.openrouter.reranker import OpenRouterReranker
 from rag.adapters.qdrant.store import QdrantVectorStore
 from rag.adapters.reranking.llm_reranker import LlmReranker
+from rag.adapters.reranking.passthrough import PassthroughReranker
 from rag.adapters.sources.jsonl import JsonlDirectorySource
 from rag.adapters.storage.sqlite_store import SqliteDocumentStore
 from rag.api.services import AppServices
@@ -146,8 +148,14 @@ def _build_reranker(
     fast_chat: OpenRouterChat,
     rate_limiter: RateLimiter | None,
 ) -> Reranker:
-    if settings.retrieval.reranker == "llm":
-        return LlmReranker(fast_chat)
-    return OpenRouterReranker(
-        http_client, model=settings.openrouter.rerank_model, rate_limiter=rate_limiter
-    )
+    match settings.retrieval.reranker:
+        case "local":
+            return LocalReranker(model=settings.retrieval.local_rerank_model)
+        case "llm":
+            return LlmReranker(fast_chat)
+        case "none":
+            return PassthroughReranker()
+        case _:
+            return OpenRouterReranker(
+                http_client, model=settings.openrouter.rerank_model, rate_limiter=rate_limiter
+            )

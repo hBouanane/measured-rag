@@ -4,7 +4,7 @@ import pytest
 
 from rag.adapters.chunking.parent_child import ParentChildChunker
 from rag.adapters.chunking.recursive import RecursiveChunker
-from rag.adapters.openrouter.reranker import OpenRouterReranker
+from rag.adapters.local.reranker import LocalReranker
 from rag.adapters.reranking.llm_reranker import LlmReranker
 from rag.adapters.sources.jsonl import JsonlDirectorySource
 from rag.config import Settings
@@ -58,18 +58,22 @@ def test_unrelated_env_file_keys_do_not_break_settings(
     assert settings.openrouter.api_key == "secret"
 
 
+@pytest.mark.slow
 async def test_container_wires_the_default_stack(tmp_path: Path) -> None:
+    """Defaults load real on-device models, so this pays a model-load cost."""
     container = build_container(make_settings(tmp_path))
 
     services = container.services
     assert isinstance(services.source_factory(tmp_path), JsonlDirectorySource)
-    assert isinstance(container.reranker, OpenRouterReranker)
+    assert isinstance(container.reranker, LocalReranker)
     assert isinstance(container.chunker, ParentChildChunker)
+    assert container.services.retrieval is not None
     await container.aclose()
 
 
 async def test_strategy_switches_are_config_driven(tmp_path: Path) -> None:
     settings = make_settings(tmp_path)
+    settings.embedding.provider = "openrouter"  # keeps this test off the model loader
     settings.retrieval.reranker = "llm"
     settings.chunking.strategy = "recursive"
 
