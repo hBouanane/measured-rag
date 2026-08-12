@@ -59,7 +59,17 @@ class RetrievalSettings(BaseModel):
 
 
 class IngestionSettings(BaseModel):
-    contextualize: bool = True
+    enrichment: Literal["adaptive", "metadata", "llm", "none"] = "adaptive"
+    """How each chunk learns to describe itself. "metadata" is deterministic and
+    free; "llm" writes a blurb per chunk; "adaptive" uses metadata where the
+    document declares itself and a model everywhere else."""
+
+    enrichment_fields: tuple[str, ...] = ()
+    """Metadata to render into the embedded text, in order; empty means all of it."""
+
+    requires_fields: tuple[str, ...] = ("company",)
+    """Fields a document must carry for "adaptive" to trust its metadata."""
+
     document_concurrency: int = 4
 
 

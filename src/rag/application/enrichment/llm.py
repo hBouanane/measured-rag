@@ -1,4 +1,4 @@
-"""Contextual retrieval — situate each chunk within its document before indexing."""
+"""LLM-written enrichment — for corpora whose metadata cannot describe a chunk."""
 
 import asyncio
 import logging
@@ -8,6 +8,7 @@ from typing import Any
 from rag.domain.errors import GenerationError
 from rag.domain.models import Chunk, Document, Metadata
 from rag.ports.chat import ChatMessage, ChatModel
+from rag.ports.enrichment import ChunkEnricher
 
 logger = logging.getLogger(__name__)
 
@@ -37,12 +38,13 @@ _SCHEMA: dict[str, Any] = {
 }
 
 
-class ChunkContextualizer:
-    """Generates a situating context for each chunk using a cheap, fast chat model.
+class LlmEnricher(ChunkEnricher):
+    """Writes a situating blurb for each chunk with a cheap, fast chat model.
 
-    The blurb is requested as structured output: a plain-text request invites
-    models to narrate their reasoning, and that narration would be embedded
-    alongside the chunk and pollute retrieval.
+    Costs one call per chunk, so it is the fallback for corpora that arrive
+    without usable metadata rather than the default. The blurb is requested as
+    structured output: a plain-text request invites models to narrate their
+    reasoning, and that narration would be embedded and pollute retrieval.
     """
 
     def __init__(
@@ -55,13 +57,11 @@ class ChunkContextualizer:
         self._max_document_chars = max_document_chars
         self._semaphore = asyncio.Semaphore(concurrency)
 
-    async def contextualize(self, document: Document, chunks: list[Chunk]) -> list[Chunk]:
+    async def enrich(self, document: Document, chunks: list[Chunk]) -> list[Chunk]:
         """Fill in ``context``; a chunk whose generation fails is kept bare."""
-        return list(
-            await asyncio.gather(*(self._contextualize_one(document, chunk) for chunk in chunks))
-        )
+        return list(await asyncio.gather(*(self._enrich_one(document, chunk) for chunk in chunks)))
 
-    async def _contextualize_one(self, document: Document, chunk: Chunk) -> Chunk:
+    async def _enrich_one(self, document: Document, chunk: Chunk) -> Chunk:
         prompt = _PROMPT.format(
             metadata=_format_metadata(document.metadata),
             document=document.content[: self._max_document_chars],

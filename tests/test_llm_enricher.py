@@ -1,4 +1,4 @@
-from rag.application.contextualizer import ChunkContextualizer
+from rag.application.enrichment.llm import LlmEnricher
 from tests.factories import make_chunk, make_document
 from tests.fakes import FakeChat
 
@@ -6,9 +6,8 @@ from tests.fakes import FakeChat
 async def test_fills_context_on_every_chunk() -> None:
     chat = FakeChat()
     chat.json_replies.extend([{"context": "ctx one"}, {"context": "ctx two"}])
-    contextualizer = ChunkContextualizer(chat)
 
-    result = await contextualizer.contextualize(
+    result = await LlmEnricher(chat).enrich(
         make_document(), [make_chunk("c1"), make_chunk("c2")]
     )
 
@@ -18,9 +17,8 @@ async def test_fills_context_on_every_chunk() -> None:
 async def test_failed_generation_keeps_chunk_bare() -> None:
     chat = FakeChat()
     chat.failing = True
-    contextualizer = ChunkContextualizer(chat)
 
-    result = await contextualizer.contextualize(make_document(), [make_chunk("c1")])
+    result = await LlmEnricher(chat).enrich(make_document(), [make_chunk("c1")])
 
     assert result[0].context is None
     assert result[0].content == "content of c1"
@@ -29,10 +27,9 @@ async def test_failed_generation_keeps_chunk_bare() -> None:
 async def test_failure_log_includes_the_actual_error(caplog) -> None:
     chat = FakeChat()
     chat.failing = True
-    contextualizer = ChunkContextualizer(chat)
 
     with caplog.at_level("WARNING"):
-        await contextualizer.contextualize(make_document(), [make_chunk("c1")])
+        await LlmEnricher(chat).enrich(make_document(), [make_chunk("c1")])
 
     assert "scripted failure" in caplog.text
 
@@ -43,7 +40,7 @@ async def test_prompt_carries_document_metadata() -> None:
     chat.json_replies.append({"context": "ctx"})
     document = make_document(metadata={"company": "NVDA", "form_type": "10-K", "fiscal_year": 2026})
 
-    await ChunkContextualizer(chat).contextualize(document, [make_chunk("c1")])
+    await LlmEnricher(chat).enrich(document, [make_chunk("c1")])
 
     prompt = chat.calls[0][-1].content
     assert "NVDA" in prompt
@@ -54,9 +51,8 @@ async def test_prompt_carries_document_metadata() -> None:
 async def test_blank_context_leaves_the_chunk_bare() -> None:
     chat = FakeChat()
     chat.json_replies.append({"context": "   "})
-    contextualizer = ChunkContextualizer(chat)
 
-    (chunk,) = await contextualizer.contextualize(make_document(), [make_chunk("c1")])
+    (chunk,) = await LlmEnricher(chat).enrich(make_document(), [make_chunk("c1")])
 
     assert chunk.context is None
 
@@ -64,9 +60,8 @@ async def test_blank_context_leaves_the_chunk_bare() -> None:
 async def test_context_changes_embedding_text_only() -> None:
     chat = FakeChat()
     chat.json_replies.append({"context": "Acme 10-K 2025, risk section"})
-    contextualizer = ChunkContextualizer(chat)
 
-    (chunk,) = await contextualizer.contextualize(make_document(), [make_chunk("c1")])
+    (chunk,) = await LlmEnricher(chat).enrich(make_document(), [make_chunk("c1")])
 
     assert chunk.embedding_text.startswith("Acme 10-K 2025")
     assert chunk.embedding_text.endswith(chunk.content)

@@ -1,4 +1,4 @@
-"""Ingestion pipeline — chunk, contextualize, embed, index. Idempotent per document."""
+"""Ingestion pipeline — chunk, enrich, embed, index. Idempotent per document."""
 
 import asyncio
 import logging
@@ -10,10 +10,9 @@ from rag.domain.models import Chunk, Document
 from rag.ports.chunking import ChunkingStrategy
 from rag.ports.document_store import DocumentStore
 from rag.ports.embeddings import EmbeddingProvider
+from rag.ports.enrichment import ChunkEnricher
 from rag.ports.sources import DocumentSource
 from rag.ports.vector_store import VectorStore
-
-from .contextualizer import ChunkContextualizer
 
 logger = logging.getLogger(__name__)
 
@@ -38,14 +37,14 @@ class IngestionPipeline:
         embedder: EmbeddingProvider,
         vector_store: VectorStore,
         document_store: DocumentStore,
-        contextualizer: ChunkContextualizer | None = None,
+        enricher: ChunkEnricher | None = None,
         document_concurrency: int = 4,
     ) -> None:
         self._chunker = chunker
         self._embedder = embedder
         self._vector_store = vector_store
         self._document_store = document_store
-        self._contextualizer = contextualizer
+        self._enricher = enricher
         self._document_concurrency = document_concurrency
 
     async def ingest(self, source: DocumentSource) -> IngestReport:
@@ -74,8 +73,8 @@ class IngestionPipeline:
         chunks = self._chunker.chunk(document)
         parents, leaves = _split_hierarchy(chunks)
 
-        if self._contextualizer is not None:
-            leaves = await self._contextualizer.contextualize(document, leaves)
+        if self._enricher is not None:
+            leaves = await self._enricher.enrich(document, leaves)
 
         embeddings = await self._embedder.embed_documents([c.embedding_text for c in leaves])
 

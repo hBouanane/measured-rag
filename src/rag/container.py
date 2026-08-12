@@ -20,13 +20,16 @@ from rag.adapters.sources.jsonl import JsonlDirectorySource
 from rag.adapters.storage.sqlite_store import SqliteDocumentStore
 from rag.api.services import AppServices
 from rag.application.answering import AnswerService
-from rag.application.contextualizer import ChunkContextualizer
+from rag.application.enrichment.adaptive import AdaptiveEnricher
+from rag.application.enrichment.llm import LlmEnricher
+from rag.application.enrichment.metadata import MetadataEnricher
 from rag.application.ingestion import IngestionPipeline
 from rag.application.retrieval import RetrievalService
 from rag.application.routing import QueryRouter
 from rag.config import Settings
 from rag.ports.chunking import ChunkingStrategy
 from rag.ports.embeddings import EmbeddingProvider
+from rag.ports.enrichment import ChunkEnricher
 from rag.ports.reranking import Reranker
 
 
@@ -97,7 +100,7 @@ def build_container(settings: Settings) -> Container:
         embedder=embedder,
         vector_store=vector_store,
         document_store=document_store,
-        contextualizer=ChunkContextualizer(fast_chat) if settings.ingestion.contextualize else None,
+        enricher=_build_enricher(settings, fast_chat),
         document_concurrency=settings.ingestion.document_concurrency,
     )
     services = AppServices(
@@ -131,6 +134,23 @@ def _build_embedder(
         model=settings.embedding.local_model,
         dimensions=settings.embedding.local_dimensions,
     )
+
+
+def _build_enricher(settings: Settings, fast_chat: OpenRouterChat) -> ChunkEnricher | None:
+    from_metadata = MetadataEnricher(fields=settings.ingestion.enrichment_fields or None)
+    match settings.ingestion.enrichment:
+        case "metadata":
+            return from_metadata
+        case "llm":
+            return LlmEnricher(fast_chat)
+        case "none":
+            return None
+        case _:
+            return AdaptiveEnricher(
+                from_metadata,
+                LlmEnricher(fast_chat),
+                required_fields=settings.ingestion.requires_fields,
+            )
 
 
 def _build_chunker(settings: Settings) -> ChunkingStrategy:

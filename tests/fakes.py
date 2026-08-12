@@ -2,6 +2,7 @@
 
 from collections import deque
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any
 
 from rag.domain.errors import GenerationError, IngestionError
@@ -10,6 +11,7 @@ from rag.ports.chat import ChatMessage, ChatModel
 from rag.ports.chunking import ChunkingStrategy
 from rag.ports.document_store import DocumentStore
 from rag.ports.embeddings import EmbeddingProvider
+from rag.ports.enrichment import ChunkEnricher
 from rag.ports.reranking import Reranker
 from rag.ports.sources import DocumentSource
 from rag.ports.vector_store import VectorStore
@@ -131,6 +133,18 @@ class FakeChunker(ChunkingStrategy):
         if document.id not in self._chunks_by_document:
             raise IngestionError(f"no chunks scripted for {document.id}")
         return self._chunks_by_document[document.id]
+
+
+class RecordingEnricher(ChunkEnricher):
+    """Stamps a fixed context so tests can tell which enrichment path ran."""
+
+    def __init__(self, marker: str) -> None:
+        self._marker = marker
+        self.calls = 0
+
+    async def enrich(self, document: Document, chunks: list[Chunk]) -> list[Chunk]:
+        self.calls += 1
+        return [replace(chunk, context=self._marker) for chunk in chunks]
 
 
 class ListSource(DocumentSource):
