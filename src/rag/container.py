@@ -7,6 +7,7 @@ from qdrant_client import AsyncQdrantClient
 
 from rag.adapters.chunking.parent_child import ParentChildChunker
 from rag.adapters.chunking.recursive import RecursiveChunker
+from rag.adapters.local.embedder import LocalEmbedder
 from rag.adapters.openrouter.chat import OpenRouterChat
 from rag.adapters.openrouter.embedder import OpenRouterEmbedder
 from rag.adapters.openrouter.rate_limit import RateLimiter
@@ -23,6 +24,7 @@ from rag.application.retrieval import RetrievalService
 from rag.application.routing import QueryRouter
 from rag.config import Settings
 from rag.ports.chunking import ChunkingStrategy
+from rag.ports.embeddings import EmbeddingProvider
 from rag.ports.reranking import Reranker
 
 
@@ -52,12 +54,7 @@ def build_container(settings: Settings) -> Container:
         else None
     )
 
-    embedder = OpenRouterEmbedder(
-        http_client,
-        model=settings.openrouter.embedding_model,
-        dimensions=settings.openrouter.embedding_dimensions,
-        rate_limiter=rate_limiter,
-    )
+    embedder = _build_embedder(settings, http_client, rate_limiter)
     answer_chat = OpenRouterChat(
         http_client,
         model=settings.openrouter.answer_model,
@@ -73,7 +70,7 @@ def build_container(settings: Settings) -> Container:
     vector_store = QdrantVectorStore(
         qdrant_client,
         collection=settings.qdrant.collection,
-        dimensions=settings.openrouter.embedding_dimensions,
+        dimensions=embedder.dimensions,
         payload_index_fields=settings.corpus.payload_index_fields,
     )
     document_store = SqliteDocumentStore(settings.document_store_path)
@@ -115,6 +112,22 @@ def build_container(settings: Settings) -> Container:
         reranker=reranker,
         http_client=http_client,
         qdrant_client=qdrant_client,
+    )
+
+
+def _build_embedder(
+    settings: Settings, http_client: httpx.AsyncClient, rate_limiter: RateLimiter | None
+) -> EmbeddingProvider:
+    if settings.embedding.provider == "openrouter":
+        return OpenRouterEmbedder(
+            http_client,
+            model=settings.openrouter.embedding_model,
+            dimensions=settings.openrouter.embedding_dimensions,
+            rate_limiter=rate_limiter,
+        )
+    return LocalEmbedder(
+        model=settings.embedding.local_model,
+        dimensions=settings.embedding.local_dimensions,
     )
 
 

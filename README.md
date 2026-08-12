@@ -11,7 +11,7 @@ corpus is just one adapter among many.
 | Concern | Choice |
 |---|---|
 | Vector store | Qdrant v1.18 (Docker), dense + sparse, server-side RRF fusion |
-| Embeddings | `nvidia/llama-nemotron-embed-vl-1b-v2:free` via OpenRouter (2048-dim, free tier) |
+| Embeddings | `BAAI/bge-small-en-v1.5` on-device via ONNX (384-dim, no quota) — or OpenRouter, config switch |
 | Answers | `tencent/hy3:free` via OpenRouter, reasoning enabled |
 | Enrichment/routing | `tencent/hy3:free` (same model, reasoning enabled) |
 | Reranking | `nvidia/llama-nemotron-rerank-vl-1b-v2:free` via OpenRouter `/rerank` (free; or LLM listwise, config switch) |

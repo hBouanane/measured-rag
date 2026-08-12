@@ -76,6 +76,12 @@ Failures are recorded per document, never fatal to the run.
   at bulk-ingestion scale swap to `deepseek/deepseek-v4-flash`, whose automatic
   prompt caching makes the repeated-document pattern cheap (~$0.02/M cached
   input) — see [scaling to 1M](scaling-to-1m.md).
+- **Embeddings default to on-device ONNX** (`RAG_EMBEDDING__PROVIDER=local|openrouter`).
+  Embedding is the highest-volume call in the system — one per chunk at ingest,
+  one per sub-query at search — so running it locally removes the dominant cost
+  and rate-limit pressure, and keeps ingestion working offline. The vector store
+  takes its dimension from whichever embedder the container built, so the two
+  can never drift apart; switching providers means re-indexing.
 - **Reranker strategy switch** (`RAG_RETRIEVAL__RERANKER=rerank_api|llm`): the
   dedicated rerank endpoint (default `nvidia/llama-nemotron-rerank-vl-1b-v2:free`)
   is faster and free; the LLM listwise adapter shows the pattern and works with

@@ -30,6 +30,15 @@ class OpenRouterSettings(BaseModel):
     (e.g. once you've swapped to paid models)."""
 
 
+class EmbeddingSettings(BaseModel):
+    provider: Literal["local", "openrouter"] = "local"
+    """Local runs a small ONNX model on the CPU: no API quota, works offline, and
+    embedding is by far the highest-volume call in the pipeline."""
+
+    local_model: str = "BAAI/bge-small-en-v1.5"
+    local_dimensions: int = 384
+
+
 class QdrantSettings(BaseModel):
     url: str = "http://localhost:6333"
     collection: str = "filings"
@@ -82,6 +91,7 @@ class Settings(BaseSettings):
     )
 
     openrouter: OpenRouterSettings = OpenRouterSettings()
+    embedding: EmbeddingSettings = EmbeddingSettings()
     qdrant: QdrantSettings = QdrantSettings()
     chunking: ChunkingSettings = ChunkingSettings()
     retrieval: RetrievalSettings = RetrievalSettings()
