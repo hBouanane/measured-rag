@@ -21,7 +21,9 @@ decompose or rephrase the question to cover its facets.
 - "comparison": two or more entities/periods are contrasted; produce one \
 sub-query per side of the comparison.
 
-Extract metadata filters ONLY when the query clearly implies them.
+Extract a metadata filter ONLY when the query states that value explicitly.
+Every filter narrows the search and can hide the answer entirely, so when in
+doubt return no filters at all. Never infer a value the query does not name.
 Filterable fields: {filterable_fields}"""
 
 _SCHEMA: dict[str, Any] = {

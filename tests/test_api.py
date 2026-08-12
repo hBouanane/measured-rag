@@ -91,6 +91,21 @@ def test_search_returns_scored_chunks_without_generation() -> None:
     assert [r["chunk_id"] for r in response.json()["results"]] == ["c1", "c2"]
 
 
+def test_upstream_model_failure_is_a_503_not_a_500() -> None:
+    """An exhausted provider quota is unavailability, not a bug in this service."""
+    vector_store = FakeVectorStore()
+    vector_store.results_by_query = {"q": [scored("c1", 0.9)]}
+    router_chat, answer_chat = FakeChat(), FakeChat()
+    router_chat.json_replies.append(lookup_reply("q"))
+    answer_chat.failing = True
+
+    response = make_client(vector_store, router_chat, answer_chat).post(
+        "/query", json={"question": "q"}
+    )
+
+    assert response.status_code == 503
+
+
 def test_empty_question_is_rejected() -> None:
     response = make_client().post("/query", json={"question": "  "})
 

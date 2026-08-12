@@ -17,7 +17,7 @@ Rules:
 - If the sources do not contain the answer, say so plainly — do not guess.
 - Be concise and concrete; quote figures exactly as they appear."""
 
-_CITATION_PATTERN = re.compile(r"\[(\d+)\]")
+_CITATION_PATTERN = re.compile(r"[\[【](\d+)[\]】]")  # models emit either bracket style
 
 
 class AnswerService:
@@ -79,15 +79,15 @@ def _source_header(scored: ScoredChunk) -> str:
 
 
 def _extract_citations(text: str, sources: list[ScoredChunk]) -> tuple[Citation, ...]:
-    """Map [n] markers in the answer back to the chunks they reference."""
-    citations: dict[str, Citation] = {}
+    """Map citation markers in the answer back to the chunks they reference."""
+    citations: dict[int, Citation] = {}
     for match in _CITATION_PATTERN.finditer(text):
         number = int(match.group(1))
         if not 1 <= number <= len(sources):
             continue
         chunk = sources[number - 1].chunk
         citations.setdefault(
-            match.group(0),
+            number,
             Citation(
                 marker=match.group(0),
                 chunk_id=chunk.id,

@@ -1,6 +1,7 @@
 """Two-stage retrieval — wide hybrid recall, then reranked precision."""
 
 import asyncio
+import logging
 
 from rag.domain.models import Metadata, RoutedQuery, ScoredChunk
 from rag.ports.document_store import DocumentStore
@@ -9,6 +10,8 @@ from rag.ports.reranking import Reranker
 from rag.ports.vector_store import VectorStore
 
 from .fusion import reciprocal_rank_fusion
+
+logger = logging.getLogger(__name__)
 
 
 class RetrievalService:
@@ -32,12 +35,20 @@ class RetrievalService:
 
     async def retrieve(self, routed: RoutedQuery, top_k: int = 8) -> list[ScoredChunk]:
         """Hybrid-search every sub-query, fuse, expand to parents, rerank."""
-        rankings = await asyncio.gather(
-            *(self._search_one(sub_query, routed.filters) for sub_query in routed.sub_queries)
-        )
-        fused = reciprocal_rank_fusion(list(rankings))
+        fused = await self._search_all(routed.sub_queries, routed.filters)
+        if not fused and routed.filters:
+            logger.info("no matches under filters %s, retrying unfiltered", routed.filters)
+            fused = await self._search_all(routed.sub_queries, {})
         candidates = await self._expand_to_parents(fused[: self._rerank_candidates])
         return await self._reranker.rerank(routed.original, candidates, top_k)
+
+    async def _search_all(
+        self, sub_queries: tuple[str, ...], filters: Metadata
+    ) -> list[ScoredChunk]:
+        rankings = await asyncio.gather(
+            *(self._search_one(sub_query, filters) for sub_query in sub_queries)
+        )
+        return reciprocal_rank_fusion(list(rankings))
 
     async def _search_one(self, sub_query: str, filters: Metadata) -> list[ScoredChunk]:
         query_embedding = await self._embedder.embed_query(sub_query)

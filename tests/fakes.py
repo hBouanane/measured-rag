@@ -57,7 +57,10 @@ class FakeVectorStore(VectorStore):
         filters: Metadata | None = None,
     ) -> list[ScoredChunk]:
         self.search_calls.append((query_text, filters))
-        return self.results_by_query.get(query_text, [])[:top_k]
+        results = self.results_by_query.get(query_text, [])
+        if filters:
+            results = [s for s in results if _matches(s, filters)]
+        return results[:top_k]
 
     async def delete_document(self, document_id: str) -> None:
         self.events.append(f"delete:{document_id}")
@@ -69,6 +72,10 @@ class FakeVectorStore(VectorStore):
 
     async def count(self) -> int:
         return len(self.chunks)
+
+
+def _matches(scored: ScoredChunk, filters: Metadata) -> bool:
+    return all(scored.chunk.metadata.get(field) == value for field, value in filters.items())
 
 
 class FakeDocumentStore(DocumentStore):

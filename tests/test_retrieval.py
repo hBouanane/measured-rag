@@ -77,7 +77,42 @@ async def test_filters_reach_the_vector_store() -> None:
 
     await make_service(vector_store).retrieve(query)
 
-    assert vector_store.search_calls == [("q", {"company": "NVDA"})]
+    assert vector_store.search_calls[0] == ("q", {"company": "NVDA"})
+
+
+async def test_over_constrained_filters_fall_back_to_an_unfiltered_search() -> None:
+    """A router that invents a filter must not silently zero out recall."""
+    vector_store = FakeVectorStore()
+    vector_store.results_by_query = {"q": [scored("c1", 0.9)]}
+    query = RoutedQuery(
+        original="q",
+        intent=QueryIntent.LOOKUP,
+        sub_queries=("q",),
+        filters={"form_type": "10-Q"},
+    )
+
+    results = await make_service(vector_store).retrieve(query)
+
+    assert [r.chunk.id for r in results] == ["c1"]
+    assert vector_store.search_calls == [("q", {"form_type": "10-Q"}), ("q", None)]
+
+
+async def test_no_fallback_when_the_filtered_search_finds_something() -> None:
+    vector_store = FakeVectorStore()
+    matching = ScoredChunk(
+        chunk=make_chunk("c1", metadata={"company": "NVDA"}), score=0.9
+    )
+    vector_store.results_by_query = {"q": [matching]}
+    query = RoutedQuery(
+        original="q",
+        intent=QueryIntent.LOOKUP,
+        sub_queries=("q",),
+        filters={"company": "NVDA"},
+    )
+
+    await make_service(vector_store).retrieve(query)
+
+    assert len(vector_store.search_calls) == 1
 
 
 async def test_top_k_limits_the_final_result() -> None:
