@@ -59,40 +59,52 @@ QUESTIONS: list[tuple[str, list[str], str]] = [
 
 
 def build(data_dir: Path, out_path: Path) -> None:
-    by_section = _sections(data_dir)
-    rows, problems = [], []
+    """One question per (company, template) pair.
 
-    for question, sections, required in QUESTIONS:
-        document_ids: list[str] = []
-        for section in sections:
-            matching = [
+    Naming the company makes the task realistically hard: every company files the
+    same sections, so retrieval has to separate NVIDIA's risk factors from AMD's
+    rather than just finding "a risk factors section".
+    """
+    by_company = _sections(data_dir)
+    rows, skipped = [], 0
+
+    for company, by_section in sorted(by_company.items()):
+        for template, sections, required in QUESTIONS:
+            document_ids = [
                 doc_id
-                for doc_id, content in by_section[section]
+                for section in sections
+                for doc_id, content in by_section.get(section, [])
                 if re.search(required, content)
             ]
-            if not matching:
-                problems.append(f"{section!r} has no text matching {required!r} for: {question}")
-            document_ids.extend(matching)
-        if document_ids:
-            rows.append({"question": question, "relevant_document_ids": sorted(document_ids)})
+            if not document_ids:
+                skipped += 1
+                continue
+            rows.append(
+                {
+                    "question": f"{company}: {template}",
+                    "relevant_document_ids": sorted(document_ids),
+                }
+            )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
-
-    for problem in problems:
-        print(f"  SKIPPED: {problem}")
-    print(f"{len(rows)} verified questions -> {out_path}")
+    print(f"{len(rows)} verified questions ({skipped} unsupported by the corpus) -> {out_path}")
 
 
-def _sections(data_dir: Path) -> dict[str, list[tuple[str, str]]]:
-    by_section: dict[str, list[tuple[str, str]]] = defaultdict(list)
+def _sections(data_dir: Path) -> dict[str, dict[str, list[tuple[str, str]]]]:
+    by_company: dict[str, dict[str, list[tuple[str, str]]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
     for path in sorted(data_dir.glob("*.jsonl")):
         for line in path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             row = json.loads(line)
-            by_section[row["metadata"]["section"]].append((row["id"], row["content"]))
-    return by_section
+            metadata = row["metadata"]
+            by_company[metadata["company"]][metadata["section"]].append(
+                (row["id"], row["content"])
+            )
+    return by_company
 
 
 def main() -> None:

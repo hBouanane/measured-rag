@@ -18,6 +18,7 @@ _SCHEMAS: dict[str, models.PayloadSchemaType] = {
 }
 
 type IndexKind = Literal["keyword", "integer"]
+type SearchMode = Literal["hybrid", "dense", "sparse"]
 
 
 class QdrantVectorStore(VectorStore):
@@ -28,12 +29,16 @@ class QdrantVectorStore(VectorStore):
         dimensions: int,
         payload_index_fields: dict[str, IndexKind] | None = None,
         prefetch_multiplier: int = 4,
+        search_mode: SearchMode = "hybrid",
     ) -> None:
+        """``search_mode`` drops one leg of the hybrid query — useful for
+        measuring what dense and lexical retrieval each contribute."""
         self._client = client
         self._collection = collection
         self._dimensions = dimensions
         self._payload_index_fields = payload_index_fields or {}
         self._prefetch_multiplier = prefetch_multiplier
+        self._search_mode = search_mode
         self._encoder = SparseEncoder()
 
     async def ensure_ready(self) -> None:
@@ -78,18 +83,22 @@ class QdrantVectorStore(VectorStore):
     ) -> list[ScoredChunk]:
         query_filter = _filter(filters)
         prefetch_limit = top_k * self._prefetch_multiplier
-        prefetch = [
-            models.Prefetch(
-                query=query_embedding, using="dense", limit=prefetch_limit, filter=query_filter
+        prefetch = []
+        if self._search_mode in ("hybrid", "dense"):
+            prefetch.append(
+                models.Prefetch(
+                    query=query_embedding, using="dense", limit=prefetch_limit, filter=query_filter
+                )
             )
-        ]
         sparse = self._sparse(query_text)
-        if sparse.indices:
+        if self._search_mode in ("hybrid", "sparse") and sparse.indices:
             prefetch.append(
                 models.Prefetch(
                     query=sparse, using="sparse", limit=prefetch_limit, filter=query_filter
                 )
             )
+        if not prefetch:
+            return []
         try:
             response = await self._client.query_points(
                 self._collection,

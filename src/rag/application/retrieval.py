@@ -25,6 +25,7 @@ class RetrievalService:
         reranker: Reranker,
         first_stage_k: int = 40,
         rerank_candidates: int = 24,
+        expand_to_parents: bool = True,
     ) -> None:
         self._embedder = embedder
         self._vector_store = vector_store
@@ -32,6 +33,7 @@ class RetrievalService:
         self._reranker = reranker
         self._first_stage_k = first_stage_k
         self._rerank_candidates = rerank_candidates
+        self._expand_to_parents_enabled = expand_to_parents
 
     async def retrieve(self, routed: RoutedQuery, top_k: int = 8) -> list[ScoredChunk]:
         """Hybrid-search every sub-query, fuse, expand to parents, rerank."""
@@ -39,7 +41,10 @@ class RetrievalService:
         if not fused and routed.filters:
             logger.info("no matches under filters %s, retrying unfiltered", routed.filters)
             fused = await self._search_all(routed.sub_queries, {})
-        candidates = await self._expand_to_parents(fused[: self._rerank_candidates])
+        narrowed = fused[: self._rerank_candidates]
+        candidates = (
+            await self._expand_to_parents(narrowed) if self._expand_to_parents_enabled else narrowed
+        )
         return await self._reranker.rerank(routed.original, candidates, top_k)
 
     async def _search_all(

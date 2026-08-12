@@ -68,16 +68,28 @@ uv run python scripts/benchmark_retrieval.py --golden eval/golden.jsonl --k 5
 uv run python scripts/evaluate.py --golden eval/golden.jsonl --k 8 --judge
 ```
 
-Measured on this corpus (2767 chunks, 63 sections, 20 questions):
+Measured on 12 companies, 38 filings, 33,677 chunks, 154 questions (`top_k=5`):
 
-| strategy | recall@10 | MRR | nDCG@10 | sec/query |
+| approach | recall@5 | MRR | nDCG@5 | sec/query |
 |---|---|---|---|---|
-| no rerank | 0.942 | 0.836 | 0.831 | 0.04 |
-| local cross-encoder | 0.958 | 0.820 | 0.862 | 1.38 |
+| dense only (naive RAG) | 0.182 | 0.193 | 0.168 | 0.04 |
+| lexical only (BM25) | 0.126 | 0.112 | 0.111 | 0.03 |
+| hybrid + RRF | 0.171 | 0.181 | 0.152 | 0.04 |
+| hybrid + small-to-big | 0.169 | 0.185 | 0.153 | 0.05 |
+| hybrid + s2b + rerank | 0.214 | 0.223 | 0.199 | 1.69 |
+| **+ metadata filter** | **0.733** | **0.731** | **0.697** | **1.40** |
 
-Reranking buys +0.031 nDCG for +1.3s/query here — a poor trade, because hybrid
-search alone already reaches 0.94 recall on a 63-section corpus. Reranking earns
-its cost when first-stage precision collapses; see [scaling to 1M](docs/scaling-to-1m.md).
+Every question names a company ("AMD: what are the export control risks?"), and all
+12 companies file near-identical sections. Semantic similarity cannot separate them —
+the ticker lives in metadata, not in the chunk text — so every content-only approach
+sits near 0.15–0.20 nDCG. Reranking recovers ~18% over naive; **metadata filtering
+recovers 315%**, and runs faster than unfiltered reranking because it shrinks the
+candidate set first.
+
+The lesson generalizes: on a corpus of near-duplicates, structured filtering beats
+better ranking. That is why the query router extracts filters, and why
+[contextual retrieval](docs/architecture.md) prepends entity/period to each chunk
+before embedding — it puts the discriminator into the embedded text.
 
 ## Development
 

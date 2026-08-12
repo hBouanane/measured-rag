@@ -77,6 +77,42 @@ async def test_metadata_filter_restricts_results() -> None:
     assert [r.chunk.id for r in results] == ["a"]
 
 
+async def test_dense_mode_ignores_the_lexical_leg() -> None:
+    store = QdrantVectorStore(
+        AsyncQdrantClient(location=":memory:"),
+        collection="test",
+        dimensions=3,
+        search_mode="dense",
+    )
+    await store.ensure_ready()
+    await store.upsert(
+        [chunk("a", "zebra quantum banana"), chunk("b", "totally unrelated words")],
+        [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
+    )
+
+    results = await store.search([1.0, 0.0, 0.0], "zebra", top_k=1)
+
+    assert results[0].chunk.id == "b"
+
+
+async def test_sparse_mode_ignores_the_dense_leg() -> None:
+    store = QdrantVectorStore(
+        AsyncQdrantClient(location=":memory:"),
+        collection="test",
+        dimensions=3,
+        search_mode="sparse",
+    )
+    await store.ensure_ready()
+    await store.upsert(
+        [chunk("a", "zebra quantum banana"), chunk("b", "totally unrelated words")],
+        [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]],
+    )
+
+    results = await store.search([1.0, 0.0, 0.0], "zebra", top_k=1)
+
+    assert results[0].chunk.id == "a"
+
+
 async def test_delete_document_removes_only_that_document() -> None:
     store = make_store(AsyncQdrantClient(location=":memory:"))
     await store.ensure_ready()

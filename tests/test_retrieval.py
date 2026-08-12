@@ -52,6 +52,24 @@ async def test_children_are_swapped_for_their_parent_once() -> None:
     assert results[0].chunk.content == "the whole section"
 
 
+async def test_parent_expansion_can_be_disabled() -> None:
+    document_store = FakeDocumentStore()
+    await document_store.put([make_chunk("parent", content="the whole section")])
+    vector_store = FakeVectorStore()
+    vector_store.results_by_query = {"q": [scored("child-1", 0.9, parent_id="parent")]}
+    service = RetrievalService(
+        embedder=FakeEmbedder(),
+        vector_store=vector_store,
+        document_store=document_store,
+        reranker=FakeReranker(),
+        expand_to_parents=False,
+    )
+
+    results = await service.retrieve(routed("q"))
+
+    assert [r.chunk.id for r in results] == ["child-1"]
+
+
 async def test_reranker_gets_the_original_question() -> None:
     vector_store = FakeVectorStore()
     vector_store.results_by_query = {"rewritten": [scored("c", 1.0)]}
