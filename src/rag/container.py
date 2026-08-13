@@ -23,13 +23,18 @@ from rag.application.answering import AnswerService
 from rag.application.enrichment.adaptive import AdaptiveEnricher
 from rag.application.enrichment.llm import LlmEnricher
 from rag.application.enrichment.metadata import MetadataEnricher
+from rag.application.expansion.neighbors import NeighborExpander
+from rag.application.expansion.none import NoExpansion
+from rag.application.expansion.parents import ParentExpander
 from rag.application.ingestion import IngestionPipeline
 from rag.application.retrieval import RetrievalService
 from rag.application.routing import QueryRouter
 from rag.config import Settings
 from rag.ports.chunking import ChunkingStrategy
+from rag.ports.document_store import DocumentStore
 from rag.ports.embeddings import EmbeddingProvider
 from rag.ports.enrichment import ChunkEnricher
+from rag.ports.expansion import ContextExpander
 from rag.ports.reranking import Reranker
 
 
@@ -93,8 +98,8 @@ def build_container(settings: Settings) -> Container:
     retrieval = RetrievalService(
         embedder=embedder,
         vector_store=vector_store,
-        document_store=document_store,
         reranker=reranker,
+        expander=_build_expander(settings, document_store),
         first_stage_k=settings.retrieval.first_stage_k,
         rerank_candidates=settings.retrieval.rerank_candidates,
     )
@@ -155,6 +160,16 @@ def _build_enricher(settings: Settings, fast_chat: OpenRouterChat) -> ChunkEnric
                 LlmEnricher(fast_chat),
                 required_fields=settings.ingestion.requires_fields,
             )
+
+
+def _build_expander(settings: Settings, document_store: DocumentStore) -> ContextExpander:
+    match settings.retrieval.expansion:
+        case "neighbors":
+            return NeighborExpander(document_store, window=settings.retrieval.neighbor_window)
+        case "none":
+            return NoExpansion()
+        case _:
+            return ParentExpander(document_store)
 
 
 def _build_chunker(settings: Settings) -> ChunkingStrategy:

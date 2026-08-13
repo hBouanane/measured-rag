@@ -63,6 +63,14 @@ class RetrievalSettings(BaseModel):
     drags fused results down 0.030, because every filer uses the same vocabulary.
     Corpora with distinctive terms may well prefer "hybrid" — re-run the benchmark."""
 
+    expansion: Literal["parents", "neighbors", "none"] = "parents"
+    """How a match is widened into a readable passage. "parents" follows the
+    chunker's hierarchy; "neighbors" takes the text either side of the match,
+    which no chunk boundary can cut in half."""
+
+    neighbor_window: int = 1
+    """Chunks to include either side of a match when expanding by neighbours."""
+
     reranker: Literal["local", "rerank_api", "llm", "none"] = "none"
     """Worth +0.006 nDCG@5 for +1.2s/query once chunks describe themselves. Enable
     it where first-stage precision is genuinely poor, not by reflex."""

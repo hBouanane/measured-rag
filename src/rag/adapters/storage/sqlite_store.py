@@ -57,6 +57,17 @@ class SqliteDocumentStore(DocumentStore):
         chunks = [_to_chunk(row) for row in rows]
         return {chunk.id: chunk for chunk in chunks}
 
+    async def window(self, document_id: str, first_index: int, last_index: int) -> list[Chunk]:
+        async with aiosqlite.connect(self._path) as db:
+            await db.execute(_SCHEMA)
+            cursor = await db.execute(
+                "SELECT * FROM chunks WHERE document_id = ? AND idx BETWEEN ? AND ? "
+                "ORDER BY idx",
+                (document_id, first_index, last_index),
+            )
+            rows = await cursor.fetchall()
+        return [_to_chunk(row) for row in rows]
+
 
 def _to_chunk(row: aiosqlite.Row) -> Chunk:
     chunk_id, document_id, content, index, parent_id, context, metadata_json = row

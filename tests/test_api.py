@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from rag.adapters.sources.jsonl import JsonlDirectorySource
 from rag.api.app import AppServices, create_app
 from rag.application.answering import AnswerService
+from rag.application.expansion.parents import ParentExpander
 from rag.application.ingestion import IngestionPipeline
 from rag.application.retrieval import RetrievalService
 from rag.application.routing import QueryRouter
@@ -34,7 +35,7 @@ def make_client(
     retrieval = RetrievalService(
         embedder=FakeEmbedder(),
         vector_store=vector_store,
-        document_store=FakeDocumentStore(),
+        expander=ParentExpander(FakeDocumentStore()),
         reranker=FakeReranker(),
     )
     services = AppServices(

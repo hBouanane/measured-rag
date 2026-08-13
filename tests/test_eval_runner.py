@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from rag.application.answering import AnswerService
+from rag.application.expansion.parents import ParentExpander
 from rag.application.retrieval import RetrievalService
 from rag.application.routing import QueryRouter
 from rag.domain.models import ScoredChunk
@@ -45,7 +46,7 @@ async def test_runner_averages_retrieval_metrics() -> None:
     retrieval = RetrievalService(
         embedder=FakeEmbedder(),
         vector_store=vector_store,
-        document_store=FakeDocumentStore(),
+        expander=ParentExpander(FakeDocumentStore()),
         reranker=FakeReranker(),
     )
     runner = EvalRunner(router=router, retrieval=retrieval, k=4)
@@ -74,7 +75,7 @@ async def test_judge_verdicts_are_aggregated() -> None:
     retrieval = RetrievalService(
         embedder=FakeEmbedder(),
         vector_store=vector_store,
-        document_store=FakeDocumentStore(),
+        expander=ParentExpander(FakeDocumentStore()),
         reranker=FakeReranker(),
     )
     answers = AnswerService(router=router, retrieval=retrieval, chat=answer_chat)

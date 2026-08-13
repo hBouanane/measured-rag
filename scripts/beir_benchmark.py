@@ -19,7 +19,7 @@ from rag.adapters.local.reranker import LocalReranker
 from rag.adapters.qdrant.store import QdrantVectorStore, SearchMode
 from rag.adapters.reranking.passthrough import PassthroughReranker
 from rag.adapters.sources.beir import load_beir_queries
-from rag.adapters.storage.sqlite_store import SqliteDocumentStore
+from rag.application.expansion.none import NoExpansion
 from rag.application.retrieval import RetrievalService
 from rag.config import Settings
 from rag.container import build_container
@@ -128,11 +128,10 @@ async def _score(  # noqa: PLR0913 - a benchmark harness, not an API
             dimensions=embedder.dimensions,  # type: ignore[attr-defined]
             search_mode=variant.search_mode,
         ),
-        document_store=SqliteDocumentStore(store),
         reranker=reranker,  # type: ignore[arg-type]
+        expander=NoExpansion(),
         first_stage_k=variant.first_stage_k,
         rerank_candidates=variant.first_stage_k if variant.rerank_model else k,
-        expand_to_parents=False,  # short documents are indexed whole
     )
 
     ndcgs, recalls, mrrs = [], [], []

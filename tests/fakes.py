@@ -91,6 +91,14 @@ class FakeDocumentStore(DocumentStore):
     async def get(self, chunk_ids: list[str]) -> dict[str, Chunk]:
         return {cid: self.chunks[cid] for cid in chunk_ids if cid in self.chunks}
 
+    async def window(self, document_id: str, first_index: int, last_index: int) -> list[Chunk]:
+        matching = [
+            chunk
+            for chunk in self.chunks.values()
+            if chunk.document_id == document_id and first_index <= chunk.index <= last_index
+        ]
+        return sorted(matching, key=lambda chunk: chunk.index)
+
 
 class FakeChat(ChatModel):
     def __init__(self) -> None:

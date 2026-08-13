@@ -1,4 +1,5 @@
 from rag.application.answering import AnswerService
+from rag.application.expansion.parents import ParentExpander
 from rag.application.retrieval import RetrievalService
 from rag.application.routing import QueryRouter
 from tests.factories import scored
@@ -14,7 +15,7 @@ def make_service(
     retrieval = RetrievalService(
         embedder=FakeEmbedder(),
         vector_store=vector_store,
-        document_store=FakeDocumentStore(),
+        expander=ParentExpander(FakeDocumentStore()),
         reranker=FakeReranker(),
     )
     return AnswerService(router=router, retrieval=retrieval, chat=answer_chat)

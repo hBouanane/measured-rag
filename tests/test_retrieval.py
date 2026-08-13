@@ -1,5 +1,9 @@
+from rag.application.expansion.neighbors import NeighborExpander
+from rag.application.expansion.none import NoExpansion
+from rag.application.expansion.parents import ParentExpander
 from rag.application.retrieval import RetrievalService
 from rag.domain.models import QueryIntent, RoutedQuery, ScoredChunk
+from rag.ports.expansion import ContextExpander
 from tests.factories import make_chunk, scored
 from tests.fakes import FakeDocumentStore, FakeEmbedder, FakeReranker, FakeVectorStore
 
@@ -8,11 +12,12 @@ def make_service(
     vector_store: FakeVectorStore,
     document_store: FakeDocumentStore | None = None,
     reranker: FakeReranker | None = None,
+    expander: ContextExpander | None = None,
 ) -> RetrievalService:
     return RetrievalService(
         embedder=FakeEmbedder(),
         vector_store=vector_store,
-        document_store=document_store or FakeDocumentStore(),
+        expander=expander or ParentExpander(document_store or FakeDocumentStore()),
         reranker=reranker or FakeReranker(),
     )
 
@@ -52,22 +57,30 @@ async def test_children_are_swapped_for_their_parent_once() -> None:
     assert results[0].chunk.content == "the whole section"
 
 
-async def test_parent_expansion_can_be_disabled() -> None:
+async def test_expansion_strategy_is_injected() -> None:
     document_store = FakeDocumentStore()
     await document_store.put([make_chunk("parent", content="the whole section")])
     vector_store = FakeVectorStore()
     vector_store.results_by_query = {"q": [scored("child-1", 0.9, parent_id="parent")]}
-    service = RetrievalService(
-        embedder=FakeEmbedder(),
-        vector_store=vector_store,
-        document_store=document_store,
-        reranker=FakeReranker(),
-        expand_to_parents=False,
-    )
+    service = make_service(vector_store, expander=NoExpansion())
 
     results = await service.retrieve(routed("q"))
 
     assert [r.chunk.id for r in results] == ["child-1"]
+
+
+async def test_neighbor_expansion_widens_the_match() -> None:
+    document_store = FakeDocumentStore()
+    await document_store.put(
+        [make_chunk(f"c{i}", index=i, content=f"part {i}") for i in range(3)]
+    )
+    vector_store = FakeVectorStore()
+    vector_store.results_by_query = {"q": [ScoredChunk(chunk=make_chunk("c1", index=1), score=0.9)]}
+    service = make_service(vector_store, expander=NeighborExpander(document_store, window=1))
+
+    results = await service.retrieve(routed("q"))
+
+    assert results[0].chunk.content == "part 0 part 1 part 2"
 
 
 async def test_reranker_gets_the_original_question() -> None:
