@@ -1,6 +1,8 @@
+import pytest
 from qdrant_client import AsyncQdrantClient
 
 from rag.adapters.qdrant.store import QdrantVectorStore
+from rag.domain.errors import VectorStoreError
 from rag.domain.models import Chunk
 
 
@@ -111,6 +113,22 @@ async def test_sparse_mode_ignores_the_dense_leg() -> None:
     results = await store.search([1.0, 0.0, 0.0], "zebra", top_k=1)
 
     assert results[0].chunk.id == "a"
+
+
+async def test_unreachable_store_names_the_failure() -> None:
+    """An empty error message turns an outage into an unexplained crash — the
+    exception type is the only clue when the server itself has gone away."""
+    store = QdrantVectorStore(
+        AsyncQdrantClient(url="http://127.0.0.1:1", timeout=1),
+        collection="missing",
+        dimensions=3,
+    )
+
+    with pytest.raises(VectorStoreError) as failure:
+        await store.search([1.0, 0.0, 0.0], "q", top_k=1)
+
+    assert str(failure.value).strip() != "search failed:"
+    assert "search failed" in str(failure.value)
 
 
 async def test_delete_document_removes_only_that_document() -> None:

@@ -1,5 +1,7 @@
 """Qdrant-backed hybrid vector store — dense + sparse fused server-side with RRF."""
 
+import asyncio
+import logging
 import uuid
 from typing import Any, Literal, cast
 
@@ -11,7 +13,11 @@ from rag.ports.vector_store import VectorStore
 
 from .sparse import SparseEncoder
 
+logger = logging.getLogger(__name__)
+
 _ID_NAMESPACE = uuid.UUID("2f6f7d6a-9a1e-4c6c-8b6e-3e1a5a1c9d42")
+_SEARCH_ATTEMPTS = 2
+_RETRY_DELAY_SECONDS = 1.0
 _SCHEMAS: dict[str, models.PayloadSchemaType] = {
     "keyword": models.PayloadSchemaType.KEYWORD,
     "integer": models.PayloadSchemaType.INTEGER,
@@ -99,20 +105,35 @@ class QdrantVectorStore(VectorStore):
             )
         if not prefetch:
             return []
-        try:
-            response = await self._client.query_points(
-                self._collection,
-                prefetch=prefetch,
-                query=models.FusionQuery(fusion=models.Fusion.RRF),
-                limit=top_k,
-                with_payload=True,
-            )
-        except Exception as error:
-            raise VectorStoreError(f"search failed: {error}") from error
+        response = await self._query(prefetch, top_k)
         return [
             ScoredChunk(chunk=_to_chunk(point.payload or {}), score=point.score)
             for point in response.points
         ]
+
+    async def _query(
+        self, prefetch: list[models.Prefetch], top_k: int
+    ) -> models.QueryResponse:
+        """Retries once: a client held open across slow work often finds its
+        connection closed underneath it, and one reconnect is cheaper than
+        losing an hour of a benchmark run."""
+        for attempt in range(_SEARCH_ATTEMPTS):
+            try:
+                return await self._client.query_points(
+                    self._collection,
+                    prefetch=prefetch,
+                    query=models.FusionQuery(fusion=models.Fusion.RRF),
+                    limit=top_k,
+                    with_payload=True,
+                )
+            except Exception as error:
+                if attempt == _SEARCH_ATTEMPTS - 1:
+                    raise VectorStoreError(f"search failed: {_describe(error)}") from error
+                logger.warning(
+                    "search attempt %d failed (%s), retrying", attempt + 1, _describe(error)
+                )
+                await asyncio.sleep(_RETRY_DELAY_SECONDS)
+        raise VectorStoreError("search failed: retries exhausted")
 
     async def delete_document(self, document_id: str) -> None:
         await self._client.delete(
@@ -175,3 +196,8 @@ def _condition(field: str, value: str | int | float | bool) -> models.FieldCondi
     if isinstance(value, float):
         return models.FieldCondition(key=key, range=models.Range(gte=value, lte=value))
     return models.FieldCondition(key=key, match=models.MatchValue(value=value))
+
+
+def _describe(error: Exception) -> str:
+    """Some client exceptions stringify to nothing, which hides an outage."""
+    return str(error) or type(error).__name__
