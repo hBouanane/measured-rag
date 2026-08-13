@@ -1,6 +1,7 @@
 """On-device cross-encoder reranking — no API, no quota, works offline."""
 
 import asyncio
+from pathlib import Path
 
 from fastembed.rerank.cross_encoder import TextCrossEncoder
 
@@ -16,8 +17,12 @@ class LocalReranker(Reranker):
     ever runs over the handful of candidates recall already narrowed down to.
     """
 
-    def __init__(self, model: str, max_candidate_chars: int = 1500) -> None:
-        self._model = TextCrossEncoder(model_name=model)
+    def __init__(
+        self, model: str, max_candidate_chars: int = 1500, cache_dir: Path | None = None
+    ) -> None:
+        self._model = TextCrossEncoder(
+            model_name=model, cache_dir=str(cache_dir) if cache_dir else None
+        )
         self._max_candidate_chars = max_candidate_chars
 
     async def rerank(

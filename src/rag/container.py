@@ -136,6 +136,7 @@ def _build_embedder(
     return LocalEmbedder(
         model=settings.embedding.local_model,
         dimensions=settings.embedding.local_dimensions,
+        cache_dir=settings.model_cache_dir,
     )
 
 
@@ -173,7 +174,10 @@ def _build_reranker(
 ) -> Reranker:
     match settings.retrieval.reranker:
         case "local":
-            return LocalReranker(model=settings.retrieval.local_rerank_model)
+            return LocalReranker(
+                model=settings.retrieval.local_rerank_model,
+                cache_dir=settings.model_cache_dir,
+            )
         case "llm":
             return LlmReranker(fast_chat)
         case "none":

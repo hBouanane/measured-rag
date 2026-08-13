@@ -120,3 +120,6 @@ class Settings(BaseSettings):
     ingestion: IngestionSettings = IngestionSettings()
     corpus: CorpusSettings = CorpusSettings()
     document_store_path: Path = Path("data/parents.sqlite3")
+    model_cache_dir: Path | None = None
+    """Where on-device model weights are kept. Unset uses the library default, which
+    inside a container is temporary — set it to a mounted volume there."""

@@ -23,9 +23,11 @@ services:
       RAG_DOCUMENT_STORE_PATH: /app/data/parents.sqlite3
     volumes:
       - ./data:/app/data
+      - model-cache:/app/models
     depends_on:
       qdrant:
         condition: service_healthy
 
 volumes:
   qdrant-data:
+  model-cache:

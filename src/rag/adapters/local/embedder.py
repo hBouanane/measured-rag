@@ -1,6 +1,7 @@
 """On-device embeddings via ONNX — no API, no quota, works offline."""
 
 import asyncio
+from pathlib import Path
 
 from fastembed import TextEmbedding
 
@@ -15,8 +16,12 @@ class LocalEmbedder(EmbeddingProvider):
     thread — otherwise a batch would stall the event loop serving requests.
     """
 
-    def __init__(self, model: str, dimensions: int) -> None:
-        self._model = TextEmbedding(model_name=model)
+    def __init__(self, model: str, dimensions: int, cache_dir: Path | None = None) -> None:
+        """``cache_dir`` is where weights live; point it at a mounted volume so a
+        container downloads them once instead of on every start."""
+        self._model = TextEmbedding(
+            model_name=model, cache_dir=str(cache_dir) if cache_dir else None
+        )
         self._dimensions = dimensions
 
     @property
