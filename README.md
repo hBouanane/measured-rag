@@ -71,6 +71,45 @@ uv run python scripts/benchmark_retrieval.py --golden eval/golden.jsonl --k 5
 uv run python scripts/evaluate.py --golden eval/golden.jsonl --k 8 --judge
 ```
 
+### Against published systems (BEIR SciFact, 300 judged queries)
+
+BEIR is the suite retrieval papers report on, so these numbers sit next to other
+people's rather than only next to our own. Run it with:
+
+```sh
+uv run python scripts/beir_ingest.py --dataset data/beir/scifact
+uv run python scripts/beir_benchmark.py --dataset data/beir/scifact --k 10
+```
+
+| system | nDCG@10 | latency |
+|---|---|---|
+| **ours: hybrid + bge-reranker** | **0.732** | 15.8 s/q |
+| ours: dense + bge-reranker | 0.725 | 32.8 s/q |
+| **ours: dense** | **0.716** | **0.06 s/q** |
+| bge-small-en-v1.5 (whole doc) *published* | 0.713 | — |
+| ours: dense + MiniLM-L12 | 0.713 | 4.9 s/q |
+| ours: hybrid | 0.695 | 0.7 s/q |
+| SPLADEv2 *published* | 0.693 | — |
+| ColBERT *published* | 0.671 | — |
+| BM25 (Anserini) *published* | 0.665 | — |
+| ANCE *published* | 0.507 | — |
+| ours: sparse | 0.456 | 0.8 s/q |
+| DPR *published* | 0.318 | — |
+
+*Published figures: BEIR paper and MTEB leaderboard.*
+
+The row that matters is not the top one. **Plain dense retrieval scores 0.716 at
+56 ms — above the published number for the same embedding model, and 280× faster
+than the reranked variant that beats it by 0.016.** Reranking wins the leaderboard
+and loses the engineering argument.
+
+Two honest caveats. Our sparse leg (0.456) is far below published BM25 (0.665)
+because the encoder is term frequency over hashed tokens with server-side IDF, not
+a tuned BM25 — yet it still lifts the reranked variant, because a weak second
+opinion still adds candidates the reranker can promote. And this corpus reached
+0.716 only after short documents stopped being split: at 500-character chunks the
+same pipeline scored **0.550**.
+
 ### Does enrichment earn its place?
 
 Two indexes, same 13,311 chunks from 5 companies, same embedder, same 71 questions —
