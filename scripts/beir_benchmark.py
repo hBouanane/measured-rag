@@ -66,10 +66,12 @@ VARIANTS = [
     Variant("ours: dense", "dense"),
     Variant("ours: sparse", "sparse"),
     Variant("ours: hybrid", "hybrid"),
-    Variant("ours: dense + MiniLM-L6", "dense", MINILM_6, first_stage_k=100),
-    Variant("ours: dense + MiniLM-L12", "dense", MINILM_12, first_stage_k=100),
-    Variant("ours: dense + bge-reranker", "dense", BGE_BASE, first_stage_k=100),
-    Variant("ours: hybrid + bge-reranker", "hybrid", BGE_BASE, first_stage_k=100),
+    # Reranking is quadratic in candidates and cross-encoders are slow on CPU:
+    # 30 candidates keeps a full sweep to minutes rather than an hour.
+    Variant("ours: dense + MiniLM-L6", "dense", MINILM_6, first_stage_k=30),
+    Variant("ours: dense + MiniLM-L12", "dense", MINILM_12, first_stage_k=30),
+    Variant("ours: dense + bge-reranker", "dense", BGE_BASE, first_stage_k=30),
+    Variant("ours: hybrid + bge-reranker", "hybrid", BGE_BASE, first_stage_k=30),
 ]
 
 
