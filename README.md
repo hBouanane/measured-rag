@@ -1,22 +1,28 @@
 # rag — SEC filings analyst
 
-Production-shaped RAG over SEC EDGAR filings: hexagonal core, hybrid retrieval with
-server-side RRF, contextual chunk enrichment, small-to-big expansion, dedicated
-reranking, query routing, and a two-layer evaluation harness. Every strategy —
-chunking, embedding, reranking, storage — is injected behind a port, so the SEC
-corpus is just one adapter among many.
+RAG over SEC EDGAR filings, built around one idea: **a chunk should say what it is.**
+Lifted out of its filing, "revenue grew 12%" names no company and no period, so it
+is indistinguishable from the same sentence in a competitor's 10-K. Writing that
+identity into the text before embedding is worth more than every retrieval
+refinement layered on top of it — measured below.
+
+Every strategy — enrichment, chunking, embedding, search mode, reranking, storage —
+is injected behind a port, which is what made the measurement possible.
 
 ## Stack
 
 | Concern | Choice |
 |---|---|
-| Vector store | Qdrant v1.18 (Docker), dense + sparse, server-side RRF fusion |
-| Embeddings | `BAAI/bge-small-en-v1.5` on-device via ONNX (384-dim, no quota) — or OpenRouter, config switch |
-| Answers | `tencent/hy3:free` via OpenRouter, reasoning enabled |
-| Enrichment/routing | `tencent/hy3:free` (same model, reasoning enabled) |
-| Reranking | `nvidia/llama-nemotron-rerank-vl-1b-v2:free` via OpenRouter `/rerank` (free; or LLM listwise, config switch) |
+| Enrichment | adaptive: document metadata where the source declares itself, an LLM where it doesn't |
+| Vector store | Qdrant v1.18 (Docker), dense + sparse, server-side RRF |
+| Embeddings | `BAAI/bge-small-en-v1.5` on-device via ONNX (384-dim, no quota) — or OpenRouter |
+| Answers / routing | `nvidia/nemotron-3-super-120b-a12b:free` and `nemotron-3.5-lightning:free` via OpenRouter |
+| Reranking | off by default (see numbers); local cross-encoder, OpenRouter rerank, or LLM listwise |
 | API | FastAPI, fully async |
 | Parents store | SQLite |
+
+Retrieval and ingestion run entirely on-device; OpenRouter is used only for
+generation, at ~2 calls per question.
 
 All defaults are free-tier OpenRouter models — zero cost to run this end to end,
 but rate-limited (20 req/min, 50–1000 req/day). Swap to paid models
@@ -49,7 +55,7 @@ Or run everything containerized: `docker compose up --build`.
 
 ## API
 
-- `POST /query` — routed, hybrid-retrieved, reranked, cited answer
+- `POST /query` — routed, retrieved, reranked (optional), cited answer
 - `POST /search` — retrieval only (debugging, evals)
 - `POST /ingest` — index a JSONL directory (small runs; use `scripts/ingest.py` for big ones)
 - `GET /health` — liveness + indexed chunk count
@@ -59,7 +65,7 @@ Or run everything containerized: `docker compose up --build`.
 ```sh
 # golden set built from the corpus itself — every question/section pairing is
 # verified against the text, so a wrong label fails loudly instead of skewing metrics
-uv run python scripts/make_edgar_golden.py --data data/edgar --out eval/golden.jsonl
+uv run python scripts/make_edgar_golden.py --data data/ab --out eval/golden.jsonl
 
 # compare retrieval strategies (offline, no API quota)
 uv run python scripts/benchmark_retrieval.py --golden eval/golden.jsonl --k 5
@@ -68,23 +74,41 @@ uv run python scripts/benchmark_retrieval.py --golden eval/golden.jsonl --k 5
 uv run python scripts/evaluate.py --golden eval/golden.jsonl --k 8 --judge
 ```
 
-Measured on 12 companies, 38 filings, 33,677 chunks, 154 questions (`top_k=5`):
+### Does enrichment earn its place?
 
-| approach | recall@5 | MRR | nDCG@5 | sec/query |
-|---|---|---|---|---|
-| dense only (naive RAG) | 0.182 | 0.193 | 0.168 | 0.04 |
-| lexical only (BM25) | 0.126 | 0.112 | 0.111 | 0.03 |
-| hybrid + RRF | 0.171 | 0.181 | 0.152 | 0.04 |
-| hybrid + small-to-big | 0.169 | 0.185 | 0.153 | 0.05 |
-| hybrid + s2b + rerank | 0.214 | 0.223 | 0.199 | 1.69 |
-| **+ metadata filter** | **0.733** | **0.731** | **0.697** | **1.40** |
+Two indexes, same 13,311 chunks from 5 companies, same embedder, same 71 questions —
+differing only in whether chunks describe themselves (`top_k=5`):
 
-Every question names a company ("AMD: what are the export control risks?"), and all
-12 companies file near-identical sections. Semantic similarity cannot separate them —
-the ticker lives in metadata, not in the chunk text — so every content-only approach
-sits near 0.15–0.20 nDCG. Reranking recovers ~18% over naive; **metadata filtering
-recovers 315%**, and runs faster than unfiltered reranking because it shrinks the
-candidate set first.
+| approach | raw chunks | **enriched** |
+|---|---|---|
+| dense only | 0.307 | **0.734** |
+| lexical only (BM25) | 0.218 | 0.263 |
+| hybrid + RRF | 0.294 | 0.600 |
+| hybrid + s2b + rerank | 0.337 | 0.663 |
+| hybrid + s2b + rerank + filter | 0.677 | 0.781 |
+| dense + filter | 0.714 | 0.797 |
+| **dense + s2b + filter** | 0.722 | **0.805** |
+| dense + s2b + rerank + filter | 0.731 | **0.811** |
+
+*(nDCG@5. Every question names a company; all five file near-identical sections.)*
+
+**Naive dense search over enriched chunks (0.734) beats the full pipeline over raw
+chunks (0.677) at 38× the speed.** The elaborate machinery existed to compensate for
+chunks that could not identify themselves; once they can, most of it is overhead:
+
+- **The lexical leg is negative.** Alone it scores 0.263; fused it costs 0.030
+  (0.811 → 0.781). Every filer writes the same words, so keyword matching cannot
+  discriminate. `search_mode` therefore defaults to `dense`.
+- **Reranking buys +0.006 for +1.2s/query.** Off by default. Turn it on where
+  first-stage precision is genuinely poor.
+- **Small-to-big helps only once parents are enriched too** — before that fix it
+  was invisible, and reranking against un-enriched text *cost* 0.17 nDCG.
+
+Best value: **`dense + small-to-big + filter` — 0.805 nDCG@5 at 40ms/query**, 99% of
+peak quality for 3% of the latency.
+
+These defaults are measured on this corpus, not universal. A corpus with distinctive
+vocabulary may well prefer hybrid — that is what the benchmark is for.
 
 The lesson generalizes: on a corpus of near-duplicates, structured filtering beats
 better ranking. That is why the query router extracts filters, and why

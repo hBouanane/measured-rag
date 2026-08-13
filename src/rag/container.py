@@ -79,6 +79,7 @@ def build_container(settings: Settings) -> Container:
         collection=settings.qdrant.collection,
         dimensions=embedder.dimensions,
         payload_index_fields=settings.corpus.payload_index_fields,
+        search_mode=settings.retrieval.search_mode,
     )
     document_store = SqliteDocumentStore(settings.document_store_path)
     chunker = _build_chunker(settings)

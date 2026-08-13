@@ -4,8 +4,8 @@ import pytest
 
 from rag.adapters.chunking.parent_child import ParentChildChunker
 from rag.adapters.chunking.recursive import RecursiveChunker
-from rag.adapters.local.reranker import LocalReranker
 from rag.adapters.reranking.llm_reranker import LlmReranker
+from rag.adapters.reranking.passthrough import PassthroughReranker
 from rag.adapters.sources.jsonl import JsonlDirectorySource
 from rag.config import Settings
 from rag.container import build_container
@@ -65,7 +65,7 @@ async def test_container_wires_the_default_stack(tmp_path: Path) -> None:
 
     services = container.services
     assert isinstance(services.source_factory(tmp_path), JsonlDirectorySource)
-    assert isinstance(container.reranker, LocalReranker)
+    assert isinstance(container.reranker, PassthroughReranker)  # measured: not worth 1.2s/query
     assert isinstance(container.chunker, ParentChildChunker)
     assert container.services.retrieval is not None
     await container.aclose()

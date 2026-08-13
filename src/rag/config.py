@@ -55,7 +55,15 @@ class ChunkingSettings(BaseModel):
 
 
 class RetrievalSettings(BaseModel):
-    reranker: Literal["local", "rerank_api", "llm", "none"] = "local"
+    search_mode: Literal["hybrid", "dense", "sparse"] = "dense"
+    """Measured on the SEC corpus: the lexical leg scores 0.263 nDCG@5 alone and
+    drags fused results down 0.030, because every filer uses the same vocabulary.
+    Corpora with distinctive terms may well prefer "hybrid" — re-run the benchmark."""
+
+    reranker: Literal["local", "rerank_api", "llm", "none"] = "none"
+    """Worth +0.006 nDCG@5 for +1.2s/query once chunks describe themselves. Enable
+    it where first-stage precision is genuinely poor, not by reflex."""
+
     local_rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     first_stage_k: int = 40
     rerank_candidates: int = 24
