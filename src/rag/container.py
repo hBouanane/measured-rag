@@ -52,7 +52,9 @@ def build_container(settings: Settings) -> Container:
         headers={"Authorization": f"Bearer {settings.openrouter.api_key}"},
         timeout=settings.openrouter.timeout_seconds,
     )
-    qdrant_client = AsyncQdrantClient(url=settings.qdrant.url)
+    qdrant_client = AsyncQdrantClient(
+        url=settings.qdrant.url, timeout=settings.qdrant.timeout_seconds
+    )
     rate_limiter = (
         RateLimiter(settings.openrouter.requests_per_minute)
         if settings.openrouter.requests_per_minute

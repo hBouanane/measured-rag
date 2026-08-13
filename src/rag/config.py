@@ -42,6 +42,9 @@ class EmbeddingSettings(BaseModel):
 class QdrantSettings(BaseModel):
     url: str = "http://localhost:6333"
     collection: str = "filings"
+    timeout_seconds: int = 60
+    """The client's own default is a few seconds — enough for a warm query, not
+    enough for a cold segment or a host under I/O pressure."""
 
 
 class ChunkingSettings(BaseModel):

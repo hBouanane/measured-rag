@@ -47,6 +47,10 @@ APPROACHES = [
     Approach("hybrid + small-to-big", "hybrid", True, False),
     Approach("hybrid + s2b + rerank", "hybrid", True, True),
     Approach("+ metadata filter", "hybrid", True, True, company_filter=True),
+    # Enrichment can make the machinery above counterproductive; these strip it back.
+    Approach("dense + filter", "dense", False, False, company_filter=True),
+    Approach("dense + s2b + filter", "dense", True, False, company_filter=True),
+    Approach("dense + s2b + rerank + filter", "dense", True, True, company_filter=True),
 ]
 
 
@@ -83,7 +87,7 @@ async def _score(
     examples: list[GoldenExample],
     k: int,
 ) -> Result:
-    client = AsyncQdrantClient(url=settings.qdrant.url)
+    client = AsyncQdrantClient(url=settings.qdrant.url, timeout=settings.qdrant.timeout_seconds)
     retrieval = RetrievalService(
         embedder=embedder,
         vector_store=QdrantVectorStore(
