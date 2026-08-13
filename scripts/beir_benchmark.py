@@ -103,7 +103,7 @@ async def benchmark(dataset: Path, collection: str, store: Path, k: int) -> list
                 reranker = rerankers[variant.rerank_model]
             print(f"running {variant.name} ...", flush=True)
             result = await _score(
-                variant, settings, embedder, reranker, judged, collection, store, k
+                variant, container.qdrant_client, embedder, reranker, judged, collection, store, k
             )
             print(f"  {result.name:<32}{result.ndcg:.3f}  {result.seconds_per_query:.2f}s/q",
                   flush=True)
@@ -115,7 +115,7 @@ async def benchmark(dataset: Path, collection: str, store: Path, k: int) -> list
 
 async def _score(  # noqa: PLR0913 - a benchmark harness, not an API
     variant: Variant,
-    settings: Settings,
+    client: AsyncQdrantClient,
     embedder: object,
     reranker: object,
     judged: object,
@@ -123,7 +123,6 @@ async def _score(  # noqa: PLR0913 - a benchmark harness, not an API
     store: Path,
     k: int,
 ) -> Result:
-    client = AsyncQdrantClient(url=settings.qdrant.url, timeout=settings.qdrant.timeout_seconds)
     retrieval = RetrievalService(
         embedder=embedder,  # type: ignore[arg-type]
         vector_store=QdrantVectorStore(
@@ -140,19 +139,14 @@ async def _score(  # noqa: PLR0913 - a benchmark harness, not an API
 
     ndcgs, recalls, mrrs = [], [], []
     started = time.perf_counter()
-    try:
-        for query_id, text in judged.queries.items():  # type: ignore[attr-defined]
-            routed = RoutedQuery(
-                original=text, intent=QueryIntent.LOOKUP, sub_queries=(text,)
-            )
-            results = await retrieval.retrieve(routed, top_k=k)
-            retrieved = [scored.chunk.document_id for scored in results]
-            relevant = judged.relevant[query_id]  # type: ignore[attr-defined]
-            ndcgs.append(ndcg_at_k(relevant, retrieved, k))
-            recalls.append(recall_at_k(relevant, retrieved, k))
-            mrrs.append(mrr(relevant, retrieved))
-    finally:
-        await client.close()
+    for query_id, text in judged.queries.items():  # type: ignore[attr-defined]
+        routed = RoutedQuery(original=text, intent=QueryIntent.LOOKUP, sub_queries=(text,))
+        results = await retrieval.retrieve(routed, top_k=k)
+        retrieved = [scored.chunk.document_id for scored in results]
+        relevant = judged.relevant[query_id]  # type: ignore[attr-defined]
+        ndcgs.append(ndcg_at_k(relevant, retrieved, k))
+        recalls.append(recall_at_k(relevant, retrieved, k))
+        mrrs.append(mrr(relevant, retrieved))
 
     elapsed = time.perf_counter() - started
     return Result(

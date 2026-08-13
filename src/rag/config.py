@@ -41,6 +41,11 @@ class EmbeddingSettings(BaseModel):
 
 class QdrantSettings(BaseModel):
     url: str = "http://localhost:6333"
+    path: Path | None = None
+    """Set to run Qdrant embedded, storing to this directory instead of talking to
+    a server — no container needed for development, CI, or a quick evaluation.
+    Embedded mode holds an exclusive lock, so only one process may open it."""
+
     collection: str = "filings"
     timeout_seconds: int = 60
     """The client's own default is a few seconds — enough for a warm query, not
