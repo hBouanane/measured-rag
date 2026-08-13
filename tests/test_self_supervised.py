@@ -39,6 +39,34 @@ def test_table_rows_and_fragments_are_skipped() -> None:
     assert build_probes([chunk("c1", numbers)], count=1) == []
 
 
+def test_headings_and_page_numbers_are_not_probed() -> None:
+    """Extracted filings carry table-of-contents debris; a query made from it
+    asks for a page number rather than for information."""
+    mixed = (
+        "Financial Statements and Supplementary Data\n\n46\n\nITEM 7A. "
+        "The company repurchased shares worth two billion dollars during the year. "
+        "Operating cash flow rose to eleven billion dollars over the same period."
+    )
+
+    many = [chunk(f"c{i}", mixed) for i in range(40)]
+
+    probes = build_probes(many, count=40, seed=3)
+
+    assert len(probes) == 40
+    assert all("\n" not in p.query for p in probes)
+
+
+def test_prose_spanning_one_line_is_still_probed() -> None:
+    prose = (
+        "The company repurchased shares worth two billion dollars during the year. "
+        "Operating cash flow rose to eleven billion dollars over the same period."
+    )
+
+    probes = build_probes([chunk("c1", prose)], count=1)
+
+    assert probes and "\n" not in probes[0].query
+
+
 def test_sampling_is_reproducible_for_a_seed() -> None:
     chunks = [chunk(f"c{i}") for i in range(20)]
 
@@ -52,6 +80,54 @@ def test_returns_at_most_the_requested_count() -> None:
     chunks = [chunk(f"c{i}") for i in range(20)]
 
     assert len(build_probes(chunks, count=5)) == 5
+
+
+BOILERPLATE = (
+    "A control system can provide only reasonable, not absolute, assurance. "
+    "Acme reported segment revenue of four hundred million dollars this year."
+)
+SAME_BOILERPLATE_ELSEWHERE = (
+    "A control system can provide only reasonable, not absolute, assurance. "
+    "Globex closed two manufacturing plants in the eastern region this year."
+)
+
+
+def test_sentences_repeated_across_documents_are_not_probed() -> None:
+    """Boilerplate identical in every filing cannot identify the filing it came from,
+    so probing it measures the benchmark's own artifact rather than retrieval."""
+    chunks = [
+        ("c1", "acme", BOILERPLATE),
+        ("c2", "globex", SAME_BOILERPLATE_ELSEWHERE),
+    ]
+
+    probes = build_probes(chunks, count=2, seed=1)
+
+    shared = "A control system can provide only reasonable, not absolute, assurance."
+    assert all(p.query != shared for p in probes)
+
+
+def test_distinctive_sentences_are_still_probed() -> None:
+    chunks = [
+        ("c1", "acme", BOILERPLATE),
+        ("c2", "globex", SAME_BOILERPLATE_ELSEWHERE),
+    ]
+
+    probes = build_probes(chunks, count=2, seed=1)
+
+    assert probes
+    assert all("Acme" in p.query or "Globex" in p.query for p in probes)
+
+
+def test_repetition_within_one_document_is_still_distinctive() -> None:
+    """A sentence repeated across a company's own filings still identifies that company."""
+    chunks = [
+        ("c1", "acme", BOILERPLATE),
+        ("c2", "acme", BOILERPLATE),
+    ]
+
+    probes = build_probes(chunks, count=2, seed=1)
+
+    assert probes
 
 
 def test_each_chunk_is_probed_at_most_once() -> None:

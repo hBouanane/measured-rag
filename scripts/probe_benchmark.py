@@ -30,30 +30,41 @@ class Outcome:
     retrieved_chunk_ids: list[str]
     retrieved_document_ids: list[str]
     top_passage: str
+    source_parent_id: str | None
 
     @property
-    def chunk_hit(self) -> bool:
-        return self.probe.source_chunk_id in self.retrieved_chunk_ids
+    def passage_hit(self) -> bool:
+        """Small-to-big returns the parent, so the parent counts as finding the passage."""
+        if self.probe.source_chunk_id in self.retrieved_chunk_ids:
+            return True
+        return self.source_parent_id is not None and (
+            self.source_parent_id in self.retrieved_chunk_ids
+        )
 
     @property
     def document_hit(self) -> bool:
         return self.probe.source_document_id in self.retrieved_document_ids
 
 
-async def load_chunks(client: AsyncQdrantClient, collection: str) -> list[tuple[str, str, str]]:
+async def load_chunks(
+    client: AsyncQdrantClient, collection: str
+) -> tuple[list[tuple[str, str, str]], dict[str, str | None]]:
+    """Returns probe-able (id, document, content) triples and each chunk's parent."""
     chunks: list[tuple[str, str, str]] = []
+    parent_of: dict[str, str | None] = {}
     offset = None
     while True:
         points, offset = await client.scroll(
             collection, limit=5000, offset=offset, with_payload=True
         )
-        chunks.extend(
-            (p.payload["chunk_id"], p.payload["document_id"], p.payload["content"])
-            for p in points
-            if p.payload
-        )
+        for point in points:
+            if not point.payload:
+                continue
+            payload = point.payload
+            chunks.append((payload["chunk_id"], payload["document_id"], payload["content"]))
+            parent_of[payload["chunk_id"]] = payload.get("parent_id")
         if offset is None:
-            return chunks
+            return chunks, parent_of
 
 
 async def run(probe_count: int, judge_misses: int, k: int, seed: int, out: Path | None) -> None:
@@ -61,12 +72,12 @@ async def run(probe_count: int, judge_misses: int, k: int, seed: int, out: Path 
     container = build_container(settings)
     client = AsyncQdrantClient(url=settings.qdrant.url, timeout=settings.qdrant.timeout_seconds)
     try:
-        chunks = await load_chunks(client, settings.qdrant.collection)
+        chunks, parent_of = await load_chunks(client, settings.qdrant.collection)
         probes = build_probes(chunks, count=probe_count, seed=seed)
         print(f"{len(chunks)} chunks indexed, {len(probes)} probes built\n")
 
-        outcomes = [await _search(container, probe, k) for probe in probes]
-        misses = [o for o in outcomes if not o.chunk_hit]
+        outcomes = [await _search(container, probe, k, parent_of) for probe in probes]
+        misses = [o for o in outcomes if not o.passage_hit]
         judged = await _judge(container, settings, misses[:judge_misses])
         _report(outcomes, misses, judged, k)
         if out:
@@ -76,7 +87,9 @@ async def run(probe_count: int, judge_misses: int, k: int, seed: int, out: Path 
         await container.aclose()
 
 
-async def _search(container: object, probe: Probe, k: int) -> Outcome:
+async def _search(
+    container: object, probe: Probe, k: int, parent_of: dict[str, str | None]
+) -> Outcome:
     retrieval = container.services.retrieval  # type: ignore[attr-defined]
     routed = RoutedQuery(
         original=probe.query, intent=QueryIntent.LOOKUP, sub_queries=(probe.query,)
@@ -87,6 +100,7 @@ async def _search(container: object, probe: Probe, k: int) -> Outcome:
         retrieved_chunk_ids=[s.chunk.id for s in results],
         retrieved_document_ids=[s.chunk.document_id for s in results],
         top_passage=results[0].chunk.content if results else "",
+        source_parent_id=parent_of.get(probe.source_chunk_id),
     )
 
 
@@ -113,10 +127,13 @@ def _report(
     outcomes: list[Outcome], misses: list[Outcome], judged: dict[str, bool], k: int
 ) -> None:
     total = len(outcomes)
-    chunk_hits = sum(o.chunk_hit for o in outcomes)
+    chunk_hits = sum(o.passage_hit for o in outcomes)
     document_hits = sum(o.document_hit for o in outcomes)
 
-    print(f"{'exact chunk in top-' + str(k):<32}{chunk_hits / total:>8.1%}  ({chunk_hits}/{total})")
+    print(
+        f"{'source passage in top-' + str(k):<32}{chunk_hits / total:>8.1%}"
+        f"  ({chunk_hits}/{total})"
+    )
     print(
         f"{'source document in top-' + str(k):<32}{document_hits / total:>8.1%}"
         f"  ({document_hits}/{total})"
@@ -138,7 +155,7 @@ def _write(path: Path, outcomes: list[Outcome], judged: dict[str, bool]) -> None
             "query": o.probe.query,
             "source_chunk_id": o.probe.source_chunk_id,
             "retrieved": o.retrieved_chunk_ids,
-            "chunk_hit": o.chunk_hit,
+            "passage_hit": o.passage_hit,
             "document_hit": o.document_hit,
             "judged_answered": judged.get(o.probe.source_chunk_id),
         }
