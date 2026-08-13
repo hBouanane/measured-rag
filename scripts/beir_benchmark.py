@@ -25,6 +25,7 @@ from rag.config import Settings
 from rag.container import build_container
 from rag.domain.models import QueryIntent, RoutedQuery
 from rag.evaluation.metrics import mrr, ndcg_at_k, recall_at_k
+from rag.ports.reranking import Reranker
 
 # nDCG@10 as published in the BEIR paper and on the MTEB leaderboard.
 PUBLISHED: dict[str, dict[str, float]] = {
@@ -53,15 +54,22 @@ PUBLISHED: dict[str, dict[str, float]] = {
 class Variant:
     name: str
     search_mode: SearchMode
-    expand_to_parents: bool
-    rerank: bool
+    rerank_model: str | None = None
+    first_stage_k: int = 40
 
+
+MINILM_6 = "Xenova/ms-marco-MiniLM-L-6-v2"
+MINILM_12 = "Xenova/ms-marco-MiniLM-L-12-v2"
+BGE_BASE = "BAAI/bge-reranker-base"
 
 VARIANTS = [
-    Variant("ours: dense", "dense", False, False),
-    Variant("ours: dense + small-to-big", "dense", True, False),
-    Variant("ours: dense + s2b + rerank", "dense", True, True),
-    Variant("ours: hybrid + s2b", "hybrid", True, False),
+    Variant("ours: dense", "dense"),
+    Variant("ours: sparse", "sparse"),
+    Variant("ours: hybrid", "hybrid"),
+    Variant("ours: dense + MiniLM-L6", "dense", MINILM_6, first_stage_k=100),
+    Variant("ours: dense + MiniLM-L12", "dense", MINILM_12, first_stage_k=100),
+    Variant("ours: dense + bge-reranker", "dense", BGE_BASE, first_stage_k=100),
+    Variant("ours: hybrid + bge-reranker", "hybrid", BGE_BASE, first_stage_k=100),
 ]
 
 
@@ -78,15 +86,25 @@ async def benchmark(dataset: Path, collection: str, store: Path, k: int) -> list
     settings = Settings()
     container = build_container(settings)
     embedder = container.services.retrieval._embedder  # noqa: SLF001 - harness
-    reranker = LocalReranker(
-        model=settings.retrieval.local_rerank_model, cache_dir=settings.model_cache_dir
-    )
     judged = load_beir_queries(dataset)
+    rerankers: dict[str, LocalReranker] = {}
+    results: list[Result] = []
     try:
-        return [
-            await _score(v, settings, embedder, reranker, judged, collection, store, k)
-            for v in VARIANTS
-        ]
+        for variant in VARIANTS:
+            reranker: Reranker = PassthroughReranker()
+            if variant.rerank_model:
+                if variant.rerank_model not in rerankers:
+                    print(f"loading reranker {variant.rerank_model} ...")
+                    rerankers[variant.rerank_model] = LocalReranker(
+                        model=variant.rerank_model, cache_dir=settings.model_cache_dir
+                    )
+                reranker = rerankers[variant.rerank_model]
+            result = await _score(
+                variant, settings, embedder, reranker, judged, collection, store, k
+            )
+            print(f"  {result.name:<32}{result.ndcg:.3f}")
+            results.append(result)
+        return results
     finally:
         await container.aclose()
 
@@ -111,10 +129,10 @@ async def _score(  # noqa: PLR0913 - a benchmark harness, not an API
             search_mode=variant.search_mode,
         ),
         document_store=SqliteDocumentStore(store),
-        reranker=reranker if variant.rerank else PassthroughReranker(),  # type: ignore[arg-type]
-        first_stage_k=max(settings.retrieval.first_stage_k, k * 4),
-        rerank_candidates=settings.retrieval.rerank_candidates,
-        expand_to_parents=variant.expand_to_parents,
+        reranker=reranker,  # type: ignore[arg-type]
+        first_stage_k=variant.first_stage_k,
+        rerank_candidates=variant.first_stage_k if variant.rerank_model else k,
+        expand_to_parents=False,  # short documents are indexed whole
     )
 
     ndcgs, recalls, mrrs = [], [], []
