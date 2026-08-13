@@ -24,13 +24,10 @@ is injected behind a port, which is what made the measurement possible.
 Retrieval and ingestion run entirely on-device; OpenRouter is used only for
 generation, at ~2 calls per question.
 
-All defaults are free-tier OpenRouter models — zero cost to run this end to end,
-but rate-limited (20 req/min, 50–1000 req/day). Swap to paid models
-(`qwen/qwen3-embedding-8b`, `deepseek/deepseek-v4-flash`, ...) via `.env` before
-bulk ingestion or production query volume — see
-[scaling to 1M documents](docs/scaling-to-1m.md).
-
-One API key (OpenRouter) covers embeddings, generation, and reranking.
+The generation models default to OpenRouter's free tier, which is rate-limited
+(20 req/min, and a shared daily cap). Swap to paid models via `.env` before real
+query volume — see [scaling to 1M documents](docs/scaling-to-1m.md). Ingestion and
+retrieval need no API key at all.
 
 ## Quickstart
 
@@ -40,9 +37,9 @@ uv sync --group dev
 docker compose up -d qdrant
 
 # 1. download filings -> data/edgar/*.jsonl
-uv run python scripts/download_edgar.py --tickers NVDA,AMD,MSFT --since 2023
+uv run python scripts/download_edgar.py --tickers NVDA,AMD,MSFT --since 2023 --out data/edgar
 
-# 2. index them (chunk -> contextualize -> embed -> upsert)
+# 2. index them (chunk -> enrich -> embed -> upsert)
 uv run python scripts/ingest.py --data data/edgar
 
 # 3. serve and ask
@@ -110,16 +107,17 @@ peak quality for 3% of the latency.
 These defaults are measured on this corpus, not universal. A corpus with distinctive
 vocabulary may well prefer hybrid — that is what the benchmark is for.
 
-The lesson generalizes: on a corpus of near-duplicates, structured filtering beats
-better ranking. That is why the query router extracts filters, and why
-[contextual retrieval](docs/architecture.md) prepends entity/period to each chunk
-before embedding — it puts the discriminator into the embedded text.
+Filtering still adds 0.07 on top of enrichment (0.734 → 0.805), but it depends on the
+router extracting a correct filter, and a router that invents one silently empties the
+result set. Enrichment needs nothing at query time, which is why it carries the load
+and filtering is the bonus.
 
 ## Development
 
 ```sh
-uv run pytest -q          # 93 tests, no network, no docker needed
-uv run mypy               # strict
+uv run pytest -q -m "not slow"   # 134 tests, no network, no models
+uv run pytest -q                 # + tests that load real ONNX models
+uv run mypy                      # strict
 uv run ruff check src tests scripts
 ```
 
