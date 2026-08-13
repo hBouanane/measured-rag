@@ -48,6 +48,42 @@ def test_no_content_is_lost() -> None:
     ).replace("\n\n", "")
 
 
+def test_document_that_fits_whole_is_not_split() -> None:
+    """Splitting a document the embedder could hold entire throws away context
+    for nothing — the children compete with each other and each carries less."""
+    short = Document(id="d", content="One sentence. " * 20, metadata={"company": "ACME"})
+
+    chunks = ParentChildChunker(parent_chars=3000, child_chars=500, whole_below=1500).chunk(short)
+
+    assert len(chunks) == 1
+    assert chunks[0].parent_id is None
+    assert chunks[0].content == short.content.strip()
+
+
+def test_whole_document_chunk_keeps_document_metadata() -> None:
+    short = Document(id="d", content="Short enough to keep.", metadata={"company": "ACME"})
+
+    (chunk,) = ParentChildChunker(whole_below=1500).chunk(short)
+
+    assert chunk.metadata["company"] == "ACME"
+    assert chunk.id == "d:0"
+
+
+def test_document_above_the_threshold_still_splits() -> None:
+    chunks = ParentChildChunker(parent_chars=800, child_chars=200, whole_below=500).chunk(DOCUMENT)
+
+    assert len(chunks) > 1
+    assert any(c.parent_id for c in chunks)
+
+
+def test_whole_below_zero_always_splits() -> None:
+    short = Document(id="d", content="One sentence. " * 20)
+
+    chunks = ParentChildChunker(parent_chars=100, child_chars=50, whole_below=0).chunk(short)
+
+    assert len(chunks) > 1
+
+
 def test_parent_child_links_children_to_existing_parents() -> None:
     chunks = ParentChildChunker(parent_chars=800, child_chars=200).chunk(DOCUMENT)
 

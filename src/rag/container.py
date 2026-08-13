@@ -163,6 +163,7 @@ def _build_chunker(settings: Settings) -> ChunkingStrategy:
     return ParentChildChunker(
         parent_chars=settings.chunking.parent_chars,
         child_chars=settings.chunking.child_chars,
+        whole_below=settings.chunking.whole_below,
     )
 
 

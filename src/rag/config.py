@@ -52,6 +52,9 @@ class ChunkingSettings(BaseModel):
     max_chars: int = 1200
     parent_chars: int = 3000
     child_chars: int = 500
+    whole_below: int = 1500
+    """Documents shorter than this are indexed entire rather than split. Roughly
+    the usable context of a 512-token embedding model; raise it for longer ones."""
 
 
 class RetrievalSettings(BaseModel):
