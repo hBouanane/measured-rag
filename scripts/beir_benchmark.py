@@ -94,15 +94,17 @@ async def benchmark(dataset: Path, collection: str, store: Path, k: int) -> list
             reranker: Reranker = PassthroughReranker()
             if variant.rerank_model:
                 if variant.rerank_model not in rerankers:
-                    print(f"loading reranker {variant.rerank_model} ...")
+                    print(f"loading reranker {variant.rerank_model} ...", flush=True)
                     rerankers[variant.rerank_model] = LocalReranker(
                         model=variant.rerank_model, cache_dir=settings.model_cache_dir
                     )
                 reranker = rerankers[variant.rerank_model]
+            print(f"running {variant.name} ...", flush=True)
             result = await _score(
                 variant, settings, embedder, reranker, judged, collection, store, k
             )
-            print(f"  {result.name:<32}{result.ndcg:.3f}")
+            print(f"  {result.name:<32}{result.ndcg:.3f}  {result.seconds_per_query:.2f}s/q",
+                  flush=True)
             results.append(result)
         return results
     finally:
