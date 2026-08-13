@@ -21,8 +21,6 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from qdrant_client import AsyncQdrantClient
-
 from rag.adapters.qdrant.store import QdrantVectorStore
 from rag.adapters.reranking.passthrough import PassthroughReranker
 from rag.adapters.storage.sqlite_store import SqliteDocumentStore
@@ -56,6 +54,7 @@ def ingest(data: Path, child_chars: int, collection: str, store: Path) -> None:
     store.unlink(missing_ok=True)
     environment = {
         "RAG_QDRANT__COLLECTION": collection,
+        "RAG_QDRANT__PATH": os.environ.get("RAG_QDRANT__PATH", ""),
         "RAG_DOCUMENT_STORE_PATH": str(store),
         "RAG_CHUNKING__CHILD_CHARS": str(child_chars),
         "RAG_CHUNKING__PARENT_CHARS": str(max(3000, child_chars * 3)),
@@ -72,8 +71,8 @@ def ingest(data: Path, child_chars: int, collection: str, store: Path) -> None:
 async def evaluate(
     settings: Settings, collection: str, store: Path, expansion: str, golden: Path, k: int
 ) -> tuple[float, float, float, int]:
-    client = AsyncQdrantClient(url=settings.qdrant.url, timeout=settings.qdrant.timeout_seconds)
     container = build_container(settings)
+    client = container.qdrant_client  # embedded storage allows only one open handle
     embedder = container.services.retrieval._embedder  # noqa: SLF001 - harness
     document_store = SqliteDocumentStore(store)
     expander: ContextExpander = {
@@ -110,7 +109,6 @@ async def evaluate(
             ndcgs.append(ndcg_at_k(relevant, found, k))
         points = (await client.count(collection)).count
     finally:
-        await client.close()
         await container.aclose()
     return _mean(recalls), _mean(mrrs), _mean(ndcgs), points
 
@@ -139,7 +137,11 @@ async def sweep(data: Path, golden: Path, k: int) -> list[Row]:
 
 
 def report(rows: list[Row], k: int) -> None:
-    print(f"\n{'child_chars':<13}{'expansion':<12}{'recall@k':>10}{'MRR':>8}{'nDCG@k':>9}{'points':>9}")
+    header = (
+        f"{'child_chars':<13}{'expansion':<12}{'recall@k':>10}"
+        f"{'MRR':>8}{'nDCG@k':>9}{'points':>9}"
+    )
+    print(f"\n{header}")
     print("-" * 61)
     for row in rows:
         print(
