@@ -10,6 +10,44 @@ There is no summary section. Everything is explained where it appears.
 
 ---
 
+# Part 0 — The vocabulary of the domain
+
+Before anything technical, here are the words this project uses constantly. If
+you already know them, skip ahead.
+
+**The SEC** is the United States Securities and Exchange Commission, the federal
+agency that regulates companies whose shares trade on American stock exchanges.
+Its central purpose is to make sure investors have accurate information, so it
+requires every listed company to publish detailed reports on a fixed schedule.
+
+**A 10-K** is the most important of those reports: the annual one. It runs
+between one hundred and four hundred pages and its structure is prescribed by
+law, which matters enormously for us. Every 10-K contains the same numbered
+sections in the same order. Item 1 describes the business. Item 1A lists risk
+factors. Item 7 is management's discussion of the financial results. Item 8
+contains the audited financial statements. Because the structure is mandated,
+we can parse any company's filing with the same code and know that "Item 1A"
+means the same thing everywhere.
+
+**EDGAR** is the SEC's public database, where every filing since the early
+nineteen-nineties is available for free, with no account and no API key. It is
+one of the largest well-structured public text corpora in existence, which is
+why it makes an excellent subject for a retrieval system.
+
+**A filing section** is what we treat as one document. Rather than indexing a
+four-hundred-page 10-K as a single unit, we split it at the mandated Item
+boundaries, so "NVIDIA's fiscal 2026 Item 1A" is one document with known
+metadata: the company, the form type, the fiscal year and the section name.
+
+The reason this corpus is genuinely hard, and therefore worth building against,
+is that the mandated structure cuts both ways. It makes parsing easy and it makes
+retrieval brutal, because every company is writing to the same legal template,
+often in nearly identical language. Twelve companies describing supply chain risk
+produce twelve passages that a search engine struggles to tell apart. That
+difficulty is the entire subject of Part 7.
+
+---
+
 # Part 1 — The problem, before any solution
 
 ## 1.1 What a language model cannot do on its own
@@ -420,6 +458,68 @@ architecture" is a weak answer, while "I swapped the embedding provider, the
 reranker, the expansion strategy and the vector store deployment mode without
 touching a use case, and here are the four times that saved the project" is a
 strong one.
+
+### Is this domain-driven design?
+
+Partly, and it is worth being precise about which parts, because claiming more
+than you did is the fastest way to lose credibility when someone asks a follow-up
+question.
+
+Domain-driven design, as Eric Evans described it, is a set of ideas for building
+software around a complex business domain. Some of its ideas are strategic, about
+how to divide a large system: bounded contexts, context maps, the relationships
+between separate models. Others are tactical, about how to build within one
+context: entities, value objects, aggregates that enforce invariants, repositories
+that hide storage, domain services, domain events, and above all a ubiquitous
+language shared between the code and the people who understand the business.
+
+Here is what this project genuinely takes from that.
+
+The **ubiquitous language** is real and deliberate. The types are called
+`Document`, `Chunk`, `Citation`, `Answer`, `RoutedQuery`. Those are the words an
+analyst would use for the same concepts. There is no `DataRecord` or `TextBlob`
+anywhere in the domain, and when we introduced the idea of widening a match into
+a readable passage, we named it `ContextExpander` rather than something
+mechanical, because "expand the context" is what a person would actually say.
+
+The **value objects** are real. Every domain type is a frozen dataclass, which
+means it is immutable and compares by value rather than identity. Two `Chunk`
+instances with the same fields are the same chunk. That is the definition of a
+value object, and it is why the entire domain layer is safe to pass around and
+trivial to test.
+
+The **domain behaviour** exists, though there is not much of it. `embedding_text`
+is a property on `Chunk` that decides what the machine reads versus what the
+human reads. That is a rule about the domain living on the domain object, rather
+than being scattered through the services that use it.
+
+The **repository pattern** is present in spirit. `DocumentStore` and `VectorStore`
+are interfaces expressed in domain terms — fetch these chunks, search for chunks —
+with all storage detail hidden behind them.
+
+And here is what this project does **not** have, which you should say plainly.
+
+There are no **aggregates** enforcing invariants, because this domain has almost
+no invariants to enforce; a chunk does not need to protect a business rule the way
+an order or an account does. There are no **domain events**, because nothing here
+reacts to something else having happened. There is only one **bounded context**,
+so all of the strategic side of domain-driven design is simply not exercised. And
+the domain objects are mostly data with very little behaviour, which a strict
+reading would call an anaemic domain model.
+
+The honest description is therefore: **hexagonal architecture, with a
+domain-centric layering and domain-driven design's vocabulary discipline, in a
+domain that is too simple to need most of the tactical patterns.** That is not a
+weaker claim than "I used DDD" — it is a more credible one, because it shows you
+know what the patterns are for and chose the ones that applied.
+
+The deeper point is that the architecture was chosen for a specific, predicted
+reason: this was going to be an experiment-heavy project, where the answer to
+"which embedding model, which reranker, which chunking strategy" was unknown at
+the start and could only be found by measurement. An architecture whose entire
+purpose is making implementations swappable is exactly the right bet when you
+know in advance that you will be swapping implementations. It would have been
+over-engineering for a system with one fixed vendor and no open questions.
 
 ## 5.2 The domain: plain data with no dependencies
 
