@@ -1,70 +1,146 @@
-# The brief
+# Client brief — Meridian Capital
 
-**Meridian Capital** is a $4B asset manager. Eight analysts cover US technology
-equities and publish investment memos their portfolio managers trade on.
+> A requirements document, written from the client's side. Every requirement below
+> is testable, and the acceptance criteria in §6 are what the benchmarks measure.
 
-## The problem
+## 1. Who we are
 
-A 10-K runs 100 to 400 pages. Covering twelve companies across three fiscal years
-means roughly forty of them. So a question like *"which of our covered companies
-disclose exposure to China export controls, and how has NVIDIA's language changed
-since 2023?"* costs an analyst half a day of search-and-skim before a word of the
-memo is written.
+Meridian Capital, a long-only equity manager with **$4.2B AUM**. Eight analysts
+and three portfolio managers. We cover **62 US technology names**; each analyst
+owns six to nine of them.
 
-The filings are public and already structured — the problem is not access, it is
-that nobody can read forty documents to answer one question.
+We are not a quant shop. We read filings, build models by hand, and publish
+written memos that portfolio managers trade on. Every memo is archived for
+compliance for seven years.
 
-## What they asked for
+## 2. What the work looks like today
 
-A question-answering system over their coverage universe that returns an answer
-with citations an analyst can verify before publishing.
+An analyst covering NVIDIA reads its 10-K (326 pages this year), the two prior
+years for comparison, and the equivalent sections from four competitors. That is
+before writing anything.
 
-## The rules the system must obey
+The questions that consume the day are not exotic:
 
-These are not preferences. Each one rules out an architecture.
+- *Has NVIDIA's language on China export controls changed since FY2024?*
+- *Which of our covered names disclose customer concentration above 10%?*
+- *What does AMD say about inventory provisions, and how does it compare to Intel?*
+- *Did anyone in the group add a new risk factor this cycle?*
 
-1. **Never attribute one company's disclosure to another.**
-   A memo stating "AMD disclosed X" when Intel disclosed it is a compliance
-   incident. This is the hard part: every filer writes the same mandated language,
-   so passages from different companies are near-identical.
+Earnings season is the crunch: twelve of our names file within about three weeks.
+An analyst estimates **4–6 hours per name** on filing review alone, most of it
+spent finding the paragraph rather than thinking about it. Across the desk that
+is roughly **400 analyst-hours a quarter** of skimming.
 
-2. **Every claim cites company, filing and section.**
-   An analyst must be able to open the source and check the sentence before it
-   reaches a client.
+## 3. Why we are not simply buying a vendor
 
-3. **Refuse rather than guess.**
-   "The filings do not state this" is a correct answer. A plausible invention is
-   a firable one.
+We ran a procurement exercise. AlphaSense quoted us in the region of **$15k per
+seat per year** — around **$120k annually** for the desk, in line with the market
+average for our size. Hebbia and Rogo were comparable.
 
-4. **Respect the as-of date.**
-   A question about fiscal 2024 must not be answered from the 2026 filing.
+We did not proceed, for three reasons in order of weight:
 
-5. **Answer in under two seconds.**
-   It is used while writing. A tool that breaks the analyst's flow goes unused.
+1. **Our own documents are the point.** Half of what we want searched is
+   internal: prior memos, model assumption notes, and our own call summaries.
+   Vendors index the public corpus; the value for us is in joining that to
+   material only we hold. We cannot upload it, which brings us to (2).
 
-6. **Queries never leave the building.**
-   What a fund is researching reveals its thesis. Sending "China export exposure
-   across semiconductor holdings" to a third-party embedding API leaks the firm's
-   position before it is taken. Retrieval therefore runs on-premises; only the
-   final answer may use an approved vendor endpoint.
+2. **Query patterns are the thesis.** What an analyst searches for reveals the
+   position before it is taken. "China export exposure across our semiconductor
+   holdings" is a leak if it is sent to a third party. Our compliance officer
+   will not sign off on outbound queries, whatever the DPA says.
 
-## How the rules decide the architecture
+3. **Cost, at our size.** $120k a year is a meaningful line item for a boutique.
+   It is worth paying if the tool does the job; it is not worth paying for the
+   public half of the job while the private half stays manual.
 
-| Rule | What it forces | What it rules out |
+## 4. What we want built
+
+A question-answering service over our filing corpus, callable from our internal
+research tooling.
+
+### Functional requirements
+
+| # | Requirement |
+|---|---|
+| **FR-1** | Answer a natural-language question over the filing corpus. |
+| **FR-2** | Attribute every factual claim to a specific company, filing and section. |
+| **FR-3** | Return an answer of "not stated in the filings" when the corpus does not support one, rather than a plausible construction. |
+| **FR-4** | Restrict answers to a named company when the question names one. |
+| **FR-5** | Restrict answers to a fiscal period when the question names one. |
+| **FR-6** | Return the source passages alongside the answer, so the analyst can read them without leaving the tool. |
+| **FR-7** | Re-index a newly filed document without rebuilding the corpus. |
+
+### Non-functional requirements
+
+| # | Requirement | Why |
 |---|---|---|
-| 1 — no cross-company attribution | chunks that name their own company and period; metadata filtering | plain semantic search, which measured **0.307** here |
-| 2 — verifiable citations | numbered sources, markers parsed back to chunks | free-form generation |
-| 3 — refuse when unsupported | grounded prompting, refusal path | anything optimising helpfulness over accuracy |
-| 4 — as-of correctness | fiscal-year metadata filter | a flat index with no time dimension |
-| 5 — under two seconds | dense retrieval, no reranker | cross-encoder reranking, at **15.7 s/query** |
-| 6 — queries stay local | on-device embeddings, self-hosted vector store | hosted embedding APIs |
+| **NFR-1** | p95 end-to-end latency **under 2 seconds**. | It is used mid-sentence while drafting. A tool that interrupts the writing gets abandoned — we have watched this happen with two previous internal tools. |
+| **NFR-2** | Document content and **queries must not leave our infrastructure** during indexing or retrieval. | §3.2. The final answer may use an approved model vendor under our existing agreement. |
+| **NFR-3** | Marginal cost **under $0.02 per question**. | We expect 200–400 questions a day across the desk at peak. |
+| **NFR-4** | Runs on a single machine we already own. | We have no platform team. Whatever you build, one analyst-engineer must be able to restart it. |
+| **NFR-5** | Deterministic, reproducible indexing. | Compliance may ask us to reconstruct what the system saw on the day a memo was written. |
 
-Rules 1, 5 and 6 each independently remove a component that a default RAG design
-would have included. That is the whole argument: the architecture is what remains
-after the requirements have eliminated the alternatives.
+## 5. The data we will hand over
 
-## The corpus
+**Phase 1 — the pilot, and what this build covers**
 
-SEC EDGAR 10-K filings, public domain, fetched at the rate the SEC permits.
-Twelve companies, fiscal years 2023 to 2026 — the coverage universe stands in for
-whatever a given desk follows.
+- SEC 10-K filings for our covered universe, fiscal years 2023–2026.
+- Public domain, retrieved from EDGAR.
+- Roughly 40 documents, each 100–400 pages, delivered as filed HTML.
+- Each carries structured metadata we already hold: ticker, CIK, form type,
+  filing date, fiscal year.
+
+**Phase 2 — not in this scope, but do not design it out**
+
+- 10-Qs and 8-Ks (same shape, higher volume).
+- Our internal memos and call notes (no reliable metadata; free-form; this is
+  where the vendor tools cannot follow us).
+
+The Phase 2 note matters: whatever you build must not assume every document
+arrives with clean metadata attached.
+
+## 6. How we will judge it
+
+We will hand you a set of questions with known answers. Acceptance is measured,
+not demonstrated.
+
+| # | Criterion | Target |
+|---|---|---|
+| **AC-1** | Correct source document retrieved in the top 5 | ≥ 80% |
+| **AC-2** | Claims attributed to the wrong company | **0** in the evaluation set |
+| **AC-3** | Citations that resolve to a passage supporting the claim | ≥ 95% |
+| **AC-4** | Questions with no answer in the corpus that are correctly refused | ≥ 90% |
+| **AC-5** | p95 latency | < 2s |
+| **AC-6** | Cost per question | < $0.02 |
+
+**AC-2 is the one that matters.** A memo attributing Intel's disclosure to AMD
+reaches a client, and then a regulator. We would rather the system answer fewer
+questions than answer one that way.
+
+## 7. Explicitly out of scope
+
+- Numeric extraction into models. We are not asking it to populate a spreadsheet.
+- Charting, screening, or portfolio analytics.
+- Anything that writes the memo. It finds and cites; the analyst writes.
+- Multi-user access control. Eight analysts, one trust boundary, for now.
+
+---
+
+## How these requirements decide the architecture
+
+Each constraint eliminates an option. That is the design record.
+
+| Requirement | Forces | Eliminates | Measured here |
+|---|---|---|---|
+| AC-2 — no cross-company attribution | chunks that carry their own company and period; metadata filtering | plain semantic search | 0.307 → 0.805 nDCG@5 |
+| FR-2, AC-3 — verifiable citations | numbered sources, markers resolved back to chunks | free-form generation |  |
+| FR-3, AC-4 — refuse when unsupported | grounded prompt with an explicit refusal path | helpfulness-optimised prompting |  |
+| FR-5 — as-of correctness | fiscal-year metadata filter | an index with no time dimension |  |
+| NFR-1 — under 2 seconds | dense retrieval, no cross-encoder | reranking | 0.716 @ 56ms vs 0.732 @ 15.7s |
+| NFR-2 — queries stay local | on-device embeddings, self-hosted store | hosted embedding APIs |  |
+| NFR-4 — one machine, no platform team | embedded vector store, no cluster | anything needing orchestration |  |
+| Phase 2 — documents without metadata | enrichment that falls back to a model | metadata-only designs |  |
+
+Three of these — AC-2, NFR-1 and NFR-2 — each independently remove a component
+that a default RAG design would have shipped. The architecture is what survives
+the requirements.
