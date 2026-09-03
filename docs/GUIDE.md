@@ -368,52 +368,62 @@ building them would have been decoration rather than engineering.
 
 ---
 
-# Part 4 — The scenario this system was built for
+# Part 4 — The two corpora, and why there are two
 
-Everything above is general. This is the specific problem, and it is worth being
-concrete, because the architecture is a consequence of it.
+A retrieval system tuned on one collection and reported on that same collection
+has proven nothing. You can always make numbers go up on the data you tuned
+against, and you have no way of knowing whether you found a real improvement or
+merely fitted your own test. So this project was measured on two collections
+chosen to be as different from each other as possible.
 
-The client is a fictional but realistic asset manager, Meridian Capital, with
-eight analysts covering United States technology companies. They write
-investment memos that portfolio managers act on. Their raw material is public
-SEC filings, so access is not the problem. The problem is volume: a 10-K is one
-to four hundred pages, they cover twelve companies across three years, and so a
-question like "which of our covered companies disclose exposure to China export
-controls" costs half a day of reading before a word gets written.
+## 4.1 The development corpus: annual reports
 
-They asked for a question-answering system over those filings, and they attached
-six rules. The rules are the interesting part, because each one eliminates an
-architecture rather than expressing a taste.
+The first is SEC filings, described in Part 0. Thirty eight annual reports from
+twelve companies, split into their mandated sections, giving documents of roughly
+fifty thousand characters each, every one carrying structured metadata: which
+company, which form, which fiscal year, which section.
 
-The first rule is that the system must never attribute one company's disclosure
-to another. A memo saying "AMD disclosed this" when in fact Intel disclosed it
-is a compliance incident. This is the hardest rule, because every filer writes
-the same legally mandated language.
+This corpus is hard in a specific and useful way. Because the structure and much
+of the language is prescribed by law, twelve companies describing supply chain
+risk produce twelve passages that read almost identically. That makes it an
+excellent test of whether a system can distinguish documents that are genuinely
+similar in wording but must never be confused with one another.
 
-The second rule is that every claim must cite the company, the filing and the
-section, so an analyst can open the source and check the sentence before it
-reaches a client.
+## 4.2 The test corpus: scientific abstracts
 
-The third rule is that the system must refuse rather than guess. "The filings do
-not state this" is a correct and acceptable answer. A confident invention is
-not.
+The second is BEIR SciFact: five thousand one hundred and eighty three
+scientific paper abstracts with three hundred queries and official relevance
+judgements made by humans.
 
-The fourth rule is that answers must respect the as-of date: a question about
-fiscal 2024 must not be answered from the 2026 filing.
+Look at how thoroughly it differs. Its documents are thirteen hundred characters
+rather than fifty thousand, so nearly forty times shorter. It carries no metadata
+beyond a title, so the enrichment strategy that works on filings has almost
+nothing to work from. Its language is scientific rather than legal. Its labels
+were produced by human annotators rather than derived by us. And critically,
+other researchers publish their scores on exactly this dataset, so a number here
+can be compared against systems built by people who have never seen our code.
 
-The fifth rule is that answers must arrive in under two seconds, because the
-tool is used while writing, and anything slower breaks the analyst's flow and
-goes unused.
+## 4.3 What the second corpus was for, and what it caught
 
-The sixth rule is the one people usually miss, and it is real in finance: the
-queries themselves must not leave the building. What a fund is searching for
-reveals what it is thinking about. Sending "China export exposure across our
-semiconductor holdings" to a third-party embedding service leaks the firm's
-thesis before it has taken the position. Retrieval must therefore run on the
-firm's own hardware, and only the final answer may go to an approved vendor.
+The purpose of the second corpus was to find out whether the design generalises
+or whether it had quietly become a set of parameters that only suit long
+documents with rich metadata.
 
-Rules one, five and six each independently remove a component that a default RAG
-design would have included, and that is the whole argument of this project.
+It found exactly that, immediately. Our first run scored 0.550 against a
+published figure of 0.713 for the very same embedding model, and since the model
+was identical, the gap could only be our own pipeline. It was: chunk sizes
+chosen for fifty-thousand-character filing sections were cutting thirteen-hundred
+character abstracts into three fragments, so each vector represented a third of
+an argument. On the first corpus this was invisible, because no document there is
+ever short enough for the question to arise.
+
+Fixing it was worth 0.166, which is more than every other technique in this
+project combined, and we would never have found it without a corpus shaped
+differently from the one we developed against.
+
+That is the argument for having two: not thoroughness for its own sake, but
+because the second one is the only thing that can tell you which of your
+decisions were principles and which were accidents.
 
 ---
 

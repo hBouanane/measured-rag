@@ -1,74 +1,94 @@
-# Scaling to 1M documents
+# Scaling to a million documents
 
-The architecture is scale-ready; this is the math and the order of operations for
-taking it there. Prices and formulas verified against live APIs/docs, July 2026.
+Everything measured in this project ran on corpora of five to thirty three
+thousand chunks. This document is the arithmetic for a much larger one, and it is
+labelled arithmetic rather than measurement, because that is what it is.
 
-## The shape of 1M SEC documents
+The SEC corpus is used as the worked example since it is the larger of the two,
+but the reasoning applies to any collection.
 
-1M filing sections ≈ 60–80k filings ≈ every 10-K/10-Q from all ~8k US filers for
-~3 years. Chunked parent-child (3000/500 chars) that is roughly:
+## The shape of the problem
 
-- ~1M parents (~250k tokens each of SQLite payload — cheap)
-- **~6M child chunks ≈ 1.5B embedded tokens** (with context blurbs)
+One million filing sections is roughly sixty to eighty thousand annual and
+quarterly filings — near enough every one filed by every US public company over
+about three years. Chunked at the defaults, that is:
 
-## The free-tier ceiling — read this first
+- about **1M parent chunks**, stored as text in SQLite, which is cheap
+- about **6M child chunks**, the things that actually get embedded
 
-The shipped defaults (`nvidia/llama-nemotron-embed-vl-1b-v2:free`,
-`tencent/hy3:free`, `nvidia/llama-nemotron-rerank-vl-1b-v2:free`) are `:free`
-OpenRouter models, capped at 20 req/min and 50–1000 req/day per account
-depending on lifetime credit. That's fine for development and demos — it's
-literally why they're the default — but 6M embed calls and 6M context-blurb
-calls at 1000/day would take **years**. At 1M-document scale you must switch
-`RAG_OPENROUTER__EMBEDDING_MODEL`, `RAG_OPENROUTER__FAST_MODEL`, and
-`RAG_OPENROUTER__ANSWER_MODEL` to paid models before ingesting. The rest of
-this doc assumes the paid swap: `qwen/qwen3-embedding-8b` (embeddings, 4096d)
-and `deepseek/deepseek-v4-flash` (context blurbs, auto prompt caching).
+## Embedding cost, and why it is nearly zero here
 
-## Cost at that scale (paid models)
+The default embedding model runs **on your own hardware**, so the marginal cost of
+embedding six million chunks is electricity and wall-clock time rather than an
+invoice. On a normal CPU the local model processes on the order of a few hundred
+chunks per second, which puts a six-million-chunk index in the region of several
+hours, and it parallelises across machines because ingestion is idempotent per
+document.
 
-| Item | Rate | Cost |
-|---|---|---|
-| Embedding 1.5B tokens | qwen3-embedding-8b $0.01/M | **~$15** |
-| Context blurbs, 6M chunks × ~2k cached doc tokens | deepseek-v4-flash, $0.02/M cached reads | **~$250–400** |
-| Re-embedding migration (model swap) | same as initial | ~$15 again — cheap; the *re-indexing time* is the real cost |
-| Queries | rerank $0 (free tier holds at query volume) + answer ~$0.003 | ~$0.003/query |
+If you switch to a hosted embedding provider, the arithmetic changes: six million
+chunks at roughly 250 tokens each is about 1.5 billion tokens, which at a typical
+$0.01 per million is around **$15**. Cheap in absolute terms, but it also means
+every query embedding leaves your network, which the on-device default avoids.
 
-The reranker and answer-time query cost can stay on free-tier models even at
-scale — it's the bulk *ingestion* calls (millions of embed + context-blurb
-requests) that blow through the daily cap, not the comparatively rare query
-traffic. Contextual retrieval dominates ingestion cost regardless of model
-choice. Levers: contextualize only high-value sections (1A, 7).
+## Enrichment cost, which depends entirely on which strategy you use
 
-## RAM at that scale (Qdrant formula: `n × dim × 4B × 1.5`)
+This is where the two enrichment strategies diverge sharply, and it is the main
+reason the metadata strategy exists.
 
-At the paid qwen3-embedding-8b's native 4096d: 6M × 4096d fp32 = **~147 GB** —
-does not fit a laptop. In order of preference:
+**Metadata enrichment costs nothing.** It renders fields the corpus already
+carries into the text. Six million chunks, zero model calls, no rate limits.
 
-1. **Truncate embeddings client-side** to 1024–2048 dims (Matryoshka; qwen3
-   supports it, OpenRouter has no `dimensions` param so slice + renormalize
-   yourself): 4096→1024 cuts to ~37 GB for ~1–2% recall loss. (The free-tier
-   nemotron embedder is natively 2048d — 6M × 2048d × 4B × 1.5 ≈ **~73 GB**,
-   already half this, before quantization.)
-2. **Scalar int8 quantization** (÷4) with original vectors `on_disk` + rescoring:
-   ~9 GB resident at 1024d, ~18 GB at 2048d.
-3. **TurboQuant TQ4** (Qdrant 1.18): scalar-quant recall at 2× its compression.
-4. HNSW `m`/`ef` tuning and `max_resident_memory_percent` strict-mode guardrails.
+**Model-written enrichment costs one call per chunk.** Six million calls. Even at
+aggressive prompt-caching rates this lands somewhere in the **hundreds of
+dollars**, and at free-tier rate limits it would take years. Reserve it for the
+documents that genuinely have no usable metadata — which is exactly what the
+adaptive strategy does, per document.
 
-Combined (1024d + int8): **~10 GB RAM** for 6M vectors — one box again.
+## Memory
 
-## What breaks first, and the fix
+Qdrant's own sizing rule is `vectors × dimensions × 4 bytes × 1.5`, where the
+extra half accounts for the index structure on top of the raw vectors.
 
-| Symptom | Fix in this codebase |
+At the default 384 dimensions: `6M × 384 × 4 × 1.5` ≈ **13 GB**. That fits on a
+single ordinary machine, which is worth noticing, because a great deal of RAG
+writing assumes you need a cluster.
+
+Larger embedding models are the thing that changes this. A 4096-dimension model
+would need roughly 147 GB for the same corpus, which is a different class of
+infrastructure entirely. If you are choosing an embedding model, you are also
+choosing a memory budget, and the two decisions should be made together.
+
+If you do need to reduce it:
+
+1. **Quantisation.** Scalar int8 stores each dimension in one byte instead of
+   four, cutting memory roughly fourfold, with the original vectors kept on disk
+   for rescoring the top candidates. Qdrant supports this directly.
+2. **Fewer dimensions.** Some models are trained so their vectors can be
+   truncated with modest loss. Verify the loss on your own benchmark rather than
+   trusting the claim.
+3. **On-disk storage** for vectors and payloads, trading latency for memory.
+
+## What breaks first as you grow
+
+| Symptom | Where to look |
 |---|---|
-| Precision rot in top-k | Already two-stage; raise `first_stage_k`, keep rerank at 24 |
-| Ingestion wall-clock | `document_concurrency` up; shard the JSONL dirs across workers — the pipeline is idempotent per document, so parallel runs are safe |
-| Filter selectivity kills recall | payload indexes already created; move hot tenants to `is_tenant: true` |
-| Global questions ("themes across all filers") | top-k fundamentally can't; add a summary-tree adapter behind `VectorStore` or a LazyGraphRAG-style pass — the port boundary is where it plugs in |
-| Conflicting versions of a filing | metadata already carries `filing_date`/`fiscal_year`; add recency weighting in `RetrievalService` |
+| Ingestion takes too long | raise `document_concurrency`, shard the corpus across workers; ingestion is idempotent per document so parallel runs are safe |
+| Precision falls as the corpus grows | this is the regime where reranking finally earns its cost — re-run `benchmark_retrieval.py` and check, rather than assuming either way |
+| A filter matches nothing | already handled: retrieval retries unfiltered rather than returning an empty result |
+| Questions about the whole corpus | "what themes recur across every filing" cannot be answered by top-k retrieval at any scale, because no single chunk contains the answer; that needs a summary index, which plugs in behind the existing ports |
+| Multiple versions of the same document | metadata already carries filing date and fiscal year; recency weighting belongs in `RetrievalService` |
 
-## The honest tradeoff sentence
+## The honest closing note
 
-Hybrid + contextual + rerank costs ~$400 to index 1M docs and ~5ms extra RAM
-planning, and buys the ~49–67% retrieval-failure reduction that Anthropic
-measured for contextual retrieval combined with hybrid search and reranking —
-against which flat dense-only retrieval at this scale loses silently.
+The measurements in this repository say that on a corpus of tens of thousands of
+chunks, self-describing chunks and correctly sized chunks dominate, while hybrid
+search and reranking did not earn their cost.
+
+Both of those conclusions are **scale-dependent**, and it would be wrong to carry
+them upward without checking. Reranking exists because first-stage precision
+degrades as a collection grows and the top results fill with near-duplicates; at
+a million documents that pressure is real in a way it is not at thirty thousand.
+The correct response is not to assume the finding holds, and not to assume it
+flips, but to re-run the same benchmark on the larger corpus — which is why the
+harness is part of this repository rather than a one-off script that produced the
+numbers and was thrown away.

@@ -101,6 +101,9 @@ class IngestionSettings(BaseModel):
 
 
 class CorpusSettings(BaseModel):
+    """Describes whatever corpus is loaded. The defaults below are an example —
+    they suit SEC filings, and any other collection replaces them via .env."""
+
     description: str = "SEC EDGAR filings (10-K and 10-Q sections) for US public companies"
     filterable_fields: dict[str, str] = {
         "company": "stock ticker symbol, uppercase, e.g. NVDA",
