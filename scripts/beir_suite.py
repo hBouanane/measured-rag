@@ -30,6 +30,7 @@ from rag.evaluation.beir_suite import BeirDataset, resolve
 from rag.evaluation.metrics import ndcg_at_k
 from rag.evaluation.run_record import RunRecord, corpus_checksum, current_commit
 from rag.evaluation.significance import compare
+from rag.observability import Progress, configure_logging
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +115,7 @@ async def score(
                 rerank_candidates=k,
             )
             scores = []
+            progress = Progress(configuration.name, total=len(order))
             for query_id in order:
                 routed = RoutedQuery(
                     original=judged.queries[query_id],
@@ -122,6 +124,7 @@ async def score(
                 )
                 found = [s.chunk.document_id for s in await retrieval.retrieve(routed, top_k=k)]
                 scores.append(ndcg_at_k(judged.relevant[query_id], found, k))
+                progress.advance()
             per_query[configuration.name] = scores
             print(f"    {configuration.name:<22}{sum(scores) / len(scores):.3f}", flush=True)
     finally:
@@ -143,13 +146,19 @@ def report(dataset: BeirDataset, per_query: dict[str, list[float]], k: int) -> N
 async def run(names: str, k: int, data_root: Path, results_root: Path) -> None:
     settings = Settings()
     commit = current_commit()
-    for dataset in resolve(names):
-        print(f"\n{dataset.name}: {dataset.description}", flush=True)
+    datasets = resolve(names)
+    count = len(datasets)
+    for position, dataset in enumerate(datasets, start=1):
+        print(
+            f"\n[dataset {position}/{count}] {dataset.name}: {dataset.description}", flush=True
+        )
         started = time.perf_counter()
         dataset_dir = download(dataset, data_root)
+        print("  step 1/2 — indexing", flush=True)
         for enriched in (False, True):
             suffix = "enriched" if enriched else "raw"
             await index(settings, dataset_dir, f"beir_{dataset.name}_{suffix}", enriched)
+        print("  step 2/2 — scoring", flush=True)
         per_query = await score(settings, dataset, dataset_dir, k)
         record = RunRecord(
             dataset=dataset.name,
@@ -171,6 +180,7 @@ def main() -> None:
     parser.add_argument("--data", type=Path, default=Path("data/beir"))
     parser.add_argument("--results", type=Path, default=Path("results"))
     args = parser.parse_args()
+    configure_logging()
     asyncio.run(run(args.datasets, args.k, args.data, args.results))
 
 
